@@ -56,8 +56,8 @@ set(SPDLOG_UTESTS_SOURCES
     test_bin_to_hex.cpp
     test_ringbuffer.cpp
     test_timezone.cpp
-    test_conditional_log.cpp
-    test_conditional_log_off.cpp
+    test_rate_limit.cpp
+    test_rate_limit_off.cpp
 )
 
 if(NOT SPDLOG_NO_EXCEPTIONS)

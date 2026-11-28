@@ -12,7 +12,7 @@
 
 #define THROTTLE_FILENAME "test_logs/throttle_log"
 
-TEST_CASE("every_n log", "[conditional]") {
+TEST_CASE("every_n log", "[rate_limit]") {
     prepare_logdir();
     spdlog::filename_t filename = SPDLOG_FILENAME_T("test_logs/every_n_log");
 
@@ -30,7 +30,7 @@ TEST_CASE("every_n log", "[conditional]") {
     spdlog::drop("every_n_logger");
 }
 
-TEST_CASE("per-level every_n macros", "[conditional]") {
+TEST_CASE("per-level every_n macros", "[rate_limit]") {
     prepare_logdir();
     spdlog::filename_t filename = SPDLOG_FILENAME_T("test_logs/every_n_level_log");
 
@@ -49,7 +49,7 @@ TEST_CASE("per-level every_n macros", "[conditional]") {
     spdlog::drop("every_n_level_logger");
 }
 
-TEST_CASE("throttle log", "[conditional]") {
+TEST_CASE("throttle log", "[rate_limit]") {
     prepare_logdir();
 
     auto logger = spdlog::create<spdlog::sinks::basic_file_sink_mt>(
@@ -101,7 +101,7 @@ TEST_CASE("throttle log", "[conditional]") {
     spdlog::drop("throttle_logger");
 }
 
-TEST_CASE("per-level throttle macros", "[conditional]") {
+TEST_CASE("per-level throttle macros", "[rate_limit]") {
     prepare_logdir();
     spdlog::filename_t filename = SPDLOG_FILENAME_T("test_logs/throttle_level_log");
 
@@ -119,7 +119,7 @@ TEST_CASE("per-level throttle macros", "[conditional]") {
     spdlog::drop("throttle_level_logger");
 }
 
-TEST_CASE("every_n_state non-positive n", "[conditional]") {
+TEST_CASE("every_n_state non-positive n", "[rate_limit]") {
     spdlog::details::every_n_state zero, one, negative;
     for (int i = 0; i < 5; ++i) {
         REQUIRE(zero.should_log(0));
@@ -128,7 +128,7 @@ TEST_CASE("every_n_state non-positive n", "[conditional]") {
     }
 }
 
-TEST_CASE("throttle_state edge intervals", "[conditional]") {
+TEST_CASE("throttle_state edge intervals", "[rate_limit]") {
     spdlog::details::throttle_state zero, negative, huge, at_max;
     int zero_fired = 0, negative_fired = 0, huge_fired = 0, max_fired = 0;
     for (int i = 0; i < 5; ++i) {
@@ -144,7 +144,7 @@ TEST_CASE("throttle_state edge intervals", "[conditional]") {
     REQUIRE(max_fired == 1);
 }
 
-TEST_CASE("throttle_state zero interval is lossless under concurrency", "[conditional]") {
+TEST_CASE("throttle_state zero interval is lossless under concurrency", "[rate_limit]") {
     spdlog::details::throttle_state state;
     std::atomic<int> fired{0};
     std::vector<std::thread> threads;

@@ -4,7 +4,7 @@
  */
 
 // Separate translation unit compiled with SPDLOG_ACTIVE_LEVEL == SPDLOG_LEVEL_OFF.
-// Verifies the conditional macros are compiled out and never evaluate their
+// Verifies the rate limit macros are compiled out and never evaluate their
 // arguments: the counter must stay at 0 and nothing is written to disk.
 #define SPDLOG_ACTIVE_LEVEL SPDLOG_LEVEL_OFF
 
@@ -13,14 +13,14 @@
 #include "utils.h"
 
 #include "spdlog/spdlog.h"
-#include "spdlog/conditional_log.h"
+#include "spdlog/rate_limit.h"
 #include "spdlog/sinks/basic_file_sink.h"
 
-TEST_CASE("conditional macros do not evaluate arguments when the active level is off",
-          "[conditional_off]") {
+TEST_CASE("rate limit macros do not evaluate arguments when the active level is off",
+          "[rate_limit_off]") {
     prepare_logdir();
 
-    spdlog::filename_t filename = SPDLOG_FILENAME_T("test_logs/conditional_off_log");
+    spdlog::filename_t filename = SPDLOG_FILENAME_T("test_logs/rate_limit_off_log");
     auto logger = spdlog::create<spdlog::sinks::basic_file_sink_mt>("off_logger", filename);
     logger->set_pattern("%v");
     logger->set_level(spdlog::level::trace);
@@ -42,7 +42,7 @@ TEST_CASE("conditional macros do not evaluate arguments when the active level is
 
     logger->flush();
     REQUIRE(evaluations == 0);
-    REQUIRE(count_lines("test_logs/conditional_off_log") == 0);
+    REQUIRE(count_lines("test_logs/rate_limit_off_log") == 0);
 
     spdlog::drop("off_logger");
 }
