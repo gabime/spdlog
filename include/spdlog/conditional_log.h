@@ -1,5 +1,40 @@
 #pragma once
 
+//
+// Rate-limited logging: log only every n-th call, or at most once per time interval.
+// Useful in hot loops and for repeating errors that would otherwise flood the log.
+//
+// Not included by spdlog.h, include it explicitly:
+//
+//   #include <spdlog/conditional_log.h>
+//
+//   for (int i = 0; i < 1000; ++i) {
+//       SPDLOG_INFO_EVERY_N(100, "processed {} items", i);  // logs i = 0, 100, 200, ...
+//   }
+//
+//   while (running) {
+//       // logs at most once per second, no matter how often it is reached
+//       SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "queue backlog: {}", queue.size());
+//   }
+//
+//   // same, with an explicit logger
+//   SPDLOG_LOGGER_ERROR_EVERY_N(logger, 10, "retry #{} failed", attempt);
+//   SPDLOG_LOGGER_ERROR_THROTTLE(logger, std::chrono::milliseconds(500), "connection lost");
+//
+// Macros (LEVEL = TRACE, DEBUG, INFO, WARN, ERROR or CRITICAL):
+//   SPDLOG_<LEVEL>_EVERY_N(n, ...)                          // default logger
+//   SPDLOG_<LEVEL>_THROTTLE(interval, ...)
+//   SPDLOG_LOGGER_<LEVEL>_EVERY_N(logger, n, ...)           // explicit logger
+//   SPDLOG_LOGGER_<LEVEL>_THROTTLE(logger, interval, ...)
+//   SPDLOG_LOGGER_EVERY_N(logger, level, n, ...)            // level as a parameter
+//   SPDLOG_LOGGER_THROTTLE(logger, level, interval, ...)
+//
+// Notes:
+// - Each call site has its own counter/timer, shared by all threads. The first call always logs.
+// - Minimum supported interval resolution: milliseconds.
+// - n <= 1 or interval <= 0 logs every call.
+//
+
 #include <spdlog/spdlog.h>
 #include <atomic>
 #include <chrono>
@@ -47,16 +82,7 @@ struct throttle_state {
 }  // namespace details
 SPDLOG_NAMESPACE_END
 
-//
-// Conditional log macros.
-//
-// Each macro checks SPDLOG_ACTIVE_LEVEL (compile-time) and
-// logger->should_log(level) (runtime) before touching the helper state, so a
-// message filtered by either level never consumes a counter/clock slot.
-// The throttle interval is std::chrono::milliseconds; coarser durations
-// (seconds, minutes, ...) convert implicitly. Non-positive intervals fire on
-// every call; intervals beyond the clock's range fire only once.
-//
+// Generic forms taking the level as a parameter. The per-level macros below forward to these.
 
 #define SPDLOG_LOGGER_EVERY_N(logger, level, n, ...)                         \
     do {                                                                     \
