@@ -6,11 +6,8 @@
 //
 //   for (int i = 0; i < 1000; ++i) {
 //       SPDLOG_INFO_EVERY_N(100, "processed {} items", i);  // logs i = 0, 100, 200, ...
-//   }
-//
-//   while (running) {
 //       // logs at most once per second, no matter how often it is reached
-//       SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "processed {} items", i);
+//       SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "still processing, at item {}", i);
 //   }
 //
 //   // same, with an explicit logger
