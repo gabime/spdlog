@@ -4,10 +4,6 @@
 // Rate-limited logging: log only every n-th call, or at most once per time interval.
 // Useful in hot loops and for repeating errors that would otherwise flood the log.
 //
-// Not included by spdlog.h, include it explicitly:
-//
-//   #include <spdlog/conditional_log.h>
-//
 //   for (int i = 0; i < 1000; ++i) {
 //       SPDLOG_INFO_EVERY_N(100, "processed {} items", i);  // logs i = 0, 100, 200, ...
 //   }
