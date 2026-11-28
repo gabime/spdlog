@@ -10,7 +10,7 @@
 //
 //   while (running) {
 //       // logs at most once per second, no matter how often it is reached
-//       SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "queue backlog: {}", queue.size());
+//       SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "processed {} items", i);
 //   }
 //
 //   // same, with an explicit logger
