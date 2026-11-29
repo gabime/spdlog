@@ -40,6 +40,14 @@ TEST_CASE("rate limit macros do not evaluate arguments when the active level is 
     SPDLOG_INFO_EVERY_N(1, "default_info_every {}", ++evaluations);
     SPDLOG_INFO_THROTTLE(std::chrono::seconds(0), "default_info_throttle {}", ++evaluations);
 
+    auto get_logger = [&]() {
+        ++evaluations;
+        return logger;
+    };
+    SPDLOG_LOGGER_EVERY_N(get_logger(), spdlog::level::info, ++evaluations, "off");
+    SPDLOG_LOGGER_THROTTLE(get_logger(), spdlog::level::info,
+                           std::chrono::milliseconds(++evaluations), "off");
+
     logger->flush();
     REQUIRE(evaluations == 0);
     REQUIRE(count_lines("test_logs/rate_limit_off_log") == 0);
