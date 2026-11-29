@@ -192,6 +192,25 @@ void stopwatch_example()
 ```
 
 ---
+#### Rate-limited logging
+```c++
+// Log only every n-th call, or at most once per interval
+#include "spdlog/rate_limit.h"
+void rate_limit_example()
+{
+    for (int i = 0; i < 1000; ++i)
+    {
+        SPDLOG_INFO_EVERY_N(100, "Processed {} items", i); // logs i = 0, 100, 200, ...
+        SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "Queue backlog: {}", 1000 - i); // at most once per second
+    }
+    // Same with an explicit logger
+    auto logger = spdlog::default_logger();
+    SPDLOG_LOGGER_ERROR_EVERY_N(logger, 10, "Retry failed");
+    SPDLOG_LOGGER_ERROR_THROTTLE(logger, std::chrono::milliseconds(500), "Connection lost");
+}
+```
+
+---
 #### Log binary data in hex
 ```c++
 // many types of std::container<char> types can be used.
