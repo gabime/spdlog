@@ -351,6 +351,15 @@ TEST_CASE("padding_epoch_seconds", "[pattern_formatter]") {
     REQUIRE(log_to_str_with_time(tp, "", "[%-8E]", utc, "") == "[12345   ]");
     REQUIRE(log_to_str_with_time(tp, "", "[%5!E]", utc, "") == "[12345]");
     REQUIRE(log_to_str_with_time(tp, "", "[%3!E]", utc, "") == "[123]");
+
+    // 1 second before the epoch: the second count is negative, so its
+    // declared size must count the minus sign, not the unsigned value.
+    tp = std::chrono::system_clock::from_time_t(-1);
+    REQUIRE(log_to_str_with_time(tp, "", "[%E]", utc, "") == "[-1]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%8E]", utc, "") == "[      -1]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%-8E]", utc, "") == "[-1      ]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%5!E]", utc, "") == "[   -1]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%1!E]", utc, "") == "[-]");
 }
 
 TEST_CASE("padding_truncate_funcname", "[pattern_formatter]") {

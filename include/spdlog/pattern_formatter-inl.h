@@ -433,7 +433,14 @@ public:
     void format(const details::log_msg &msg, const std::tm &, memory_buf_t &dest) override {
         auto duration = msg.time.time_since_epoch();
         auto seconds = std::chrono::duration_cast<std::chrono::seconds>(duration).count();
-        const auto field_size = ScopedPadder::count_digits(seconds);
+        // count_digits() counts the digits of the value as unsigned, so a
+        // negative (pre-epoch) second count would be counted as a 20-digit
+        // number while only e.g. "-1" is written. Count the magnitude and
+        // add 1 for the sign, as %c does for its variable-length fields.
+        const uint64_t magnitude =
+            seconds < 0 ? static_cast<uint64_t>(-(seconds + 1)) + 1 : static_cast<uint64_t>(seconds);
+        const auto field_size =
+            ScopedPadder::count_digits(magnitude) + static_cast<size_t>(seconds < 0 ? 1 : 0);
         ScopedPadder p(field_size, padinfo_, dest);
         fmt_helper::append_int(seconds, dest);
     }
