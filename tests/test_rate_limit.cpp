@@ -5,6 +5,7 @@
 
 #include "includes.h"
 #include "utils.h"
+#include "spdlog/sinks/ringbuffer_sink.h"
 
 #if SPDLOG_ACTIVE_LEVEL != SPDLOG_LEVEL_DEBUG
 #error "Invalid SPDLOG_ACTIVE_LEVEL in test. Should be SPDLOG_LEVEL_DEBUG"
@@ -161,4 +162,64 @@ TEST_CASE("throttle_state zero interval is lossless under concurrency", "[rate_l
         th.join();
     }
     REQUIRE(fired.load() == 80000);
+}
+
+TEST_CASE("rate limit macros evaluate the logger once", "[rate_limit]") {
+    auto sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
+    auto logger = std::make_shared<spdlog::logger>("once", sink);
+    int evaluations = 0;
+    auto get_logger = [&]() {
+        ++evaluations;
+        return logger;
+    };
+
+    SECTION("every_n") {
+        for (int i = 0; i < 3; ++i) {
+            SPDLOG_LOGGER_INFO_EVERY_N(get_logger(), 2, "event {}", i);
+            REQUIRE(evaluations == i + 1);
+        }
+        REQUIRE(sink->last_raw().size() == 2);
+    }
+    SECTION("throttle") {
+        for (int i = 0; i < 3; ++i) {
+            SPDLOG_LOGGER_INFO_THROTTLE(get_logger(), std::chrono::hours(1), "event {}", i);
+            REQUIRE(evaluations == i + 1);
+        }
+        REQUIRE(sink->last_raw().size() == 1);
+    }
+}
+
+TEST_CASE("rate limit macros keep the checked logger as the destination", "[rate_limit]") {
+    auto first_sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
+    auto second_sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
+    spdlog::logger first("first", first_sink), second("second", second_sink);
+    int evaluations = 0;
+    auto get_logger = [&]() { return evaluations++ == 0 ? &first : &second; };
+
+    SECTION("every_n") { SPDLOG_LOGGER_EVERY_N(get_logger(), spdlog::level::info, 1, "event"); }
+    SECTION("throttle") {
+        SPDLOG_LOGGER_THROTTLE(get_logger(), spdlog::level::info, std::chrono::seconds(0), "event");
+    }
+    REQUIRE(first_sink->last_raw().size() == 1);
+    REQUIRE(second_sink->last_raw().empty());
+}
+
+TEST_CASE("rate limit macros do not consume a runtime filtered slot", "[rate_limit]") {
+    auto sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
+    std::unique_ptr<spdlog::logger> logger(new spdlog::logger("unique", sink));
+    int arguments = 0;
+    SECTION("every_n") {
+        for (int i = 0; i < 2; ++i) {
+            logger->set_level(i == 0 ? spdlog::level::off : spdlog::level::info);
+            SPDLOG_LOGGER_INFO_EVERY_N(logger, 2, "event {}", ++arguments);
+        }
+    }
+    SECTION("throttle") {
+        for (int i = 0; i < 2; ++i) {
+            logger->set_level(i == 0 ? spdlog::level::off : spdlog::level::info);
+            SPDLOG_LOGGER_INFO_THROTTLE(logger, std::chrono::hours(1), "event {}", ++arguments);
+        }
+    }
+    REQUIRE(arguments == 1);
+    REQUIRE(sink->last_raw().size() == 1);
 }
