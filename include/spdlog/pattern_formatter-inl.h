@@ -864,35 +864,74 @@ public:
         auto duration = msg.time.time_since_epoch();
         auto secs = duration_cast<seconds>(duration);
 
-        if (cache_timestamp_ != secs || cached_datetime_.size() == 0) {
-            cached_datetime_.clear();
-            cached_datetime_.push_back('[');
-            fmt_helper::append_int(tm_time.tm_year + 1900, cached_datetime_);
-            cached_datetime_.push_back('-');
+        const auto year = tm_time.tm_year + 1900;
+        const auto month = tm_time.tm_mon + 1;
+        const bool standard_datetime =
+            (year >= 1000 && year <= 9999 && month >= 0 && month <= 99 && tm_time.tm_mday >= 0 &&
+             tm_time.tm_mday <= 99 && tm_time.tm_hour >= 0 && tm_time.tm_hour <= 99 &&
+             tm_time.tm_min >= 0 && tm_time.tm_min <= 99 && tm_time.tm_sec >= 0 &&
+             tm_time.tm_sec <= 99);
 
-            fmt_helper::pad2(tm_time.tm_mon + 1, cached_datetime_);
-            cached_datetime_.push_back('-');
+        if (standard_datetime) {
+            if (cache_timestamp_ != secs) {
+                const auto y_hi = static_cast<uint32_t>(year / 100);
+                const auto y_lo = static_cast<uint32_t>(year % 100);
+                const auto mon = static_cast<uint32_t>(month);
+                const auto day = static_cast<uint32_t>(tm_time.tm_mday);
+                const auto hour = static_cast<uint32_t>(tm_time.tm_hour);
+                const auto min = static_cast<uint32_t>(tm_time.tm_min);
+                const auto sec = static_cast<uint32_t>(tm_time.tm_sec);
 
-            fmt_helper::pad2(tm_time.tm_mday, cached_datetime_);
-            cached_datetime_.push_back(' ');
+                cached_datetime_[1] = static_cast<char>('0' + (y_hi / 10));
+                cached_datetime_[2] = static_cast<char>('0' + (y_hi % 10));
+                cached_datetime_[3] = static_cast<char>('0' + (y_lo / 10));
+                cached_datetime_[4] = static_cast<char>('0' + (y_lo % 10));
+                cached_datetime_[6] = static_cast<char>('0' + (mon / 10));
+                cached_datetime_[7] = static_cast<char>('0' + (mon % 10));
+                cached_datetime_[9] = static_cast<char>('0' + (day / 10));
+                cached_datetime_[10] = static_cast<char>('0' + (day % 10));
+                cached_datetime_[12] = static_cast<char>('0' + (hour / 10));
+                cached_datetime_[13] = static_cast<char>('0' + (hour % 10));
+                cached_datetime_[15] = static_cast<char>('0' + (min / 10));
+                cached_datetime_[16] = static_cast<char>('0' + (min % 10));
+                cached_datetime_[18] = static_cast<char>('0' + (sec / 10));
+                cached_datetime_[19] = static_cast<char>('0' + (sec % 10));
 
-            fmt_helper::pad2(tm_time.tm_hour, cached_datetime_);
-            cached_datetime_.push_back(':');
+                cache_timestamp_ = secs;
+            }
 
-            fmt_helper::pad2(tm_time.tm_min, cached_datetime_);
-            cached_datetime_.push_back(':');
-
-            fmt_helper::pad2(tm_time.tm_sec, cached_datetime_);
-            cached_datetime_.push_back('.');
-
-            cache_timestamp_ = secs;
+            auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
+            auto ms = static_cast<uint32_t>(millis.count());
+            if (ms < 1000) {
+                cached_datetime_[21] = static_cast<char>('0' + (ms / 100));
+                cached_datetime_[22] = static_cast<char>('0' + ((ms / 10) % 10));
+                cached_datetime_[23] = static_cast<char>('0' + (ms % 10));
+                dest.append(cached_datetime_, cached_datetime_ + 26);
+            } else {
+                dest.append(cached_datetime_, cached_datetime_ + 21);
+                fmt_helper::pad3(ms, dest);
+                dest.push_back(']');
+                dest.push_back(' ');
+            }
+        } else {
+            dest.push_back('[');
+            fmt_helper::append_int(year, dest);
+            dest.push_back('-');
+            fmt_helper::pad2(month, dest);
+            dest.push_back('-');
+            fmt_helper::pad2(tm_time.tm_mday, dest);
+            dest.push_back(' ');
+            fmt_helper::pad2(tm_time.tm_hour, dest);
+            dest.push_back(':');
+            fmt_helper::pad2(tm_time.tm_min, dest);
+            dest.push_back(':');
+            fmt_helper::pad2(tm_time.tm_sec, dest);
+            dest.push_back('.');
+            auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
+            fmt_helper::pad3(static_cast<uint32_t>(millis.count()), dest);
+            dest.push_back(']');
+            dest.push_back(' ');
         }
-        dest.append(cached_datetime_.begin(), cached_datetime_.end());
-
-        auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
-        fmt_helper::pad3(static_cast<uint32_t>(millis.count()), dest);
-        dest.push_back(']');
-        dest.push_back(' ');
 
         // append logger name if exists
         if (msg.logger_name.size() > 0) {
@@ -942,8 +981,10 @@ public:
     }
 
 private:
-    std::chrono::seconds cache_timestamp_{0};
-    memory_buf_t cached_datetime_;
+    std::chrono::seconds cache_timestamp_{std::chrono::seconds::min()};
+    char cached_datetime_[26] = {'[', '0', '0', '0', '0', '-', '0', '0', '-', '0', '0', ' ',
+                                 '0', '0', ':', '0', '0', ':', '0', '0', '.', '0', '0', '0',
+                                 ']', ' '};
 
 #ifndef SPDLOG_NO_TLS
     mdc_formatter<null_scoped_padder> mdc_formatter_{padding_info {}};

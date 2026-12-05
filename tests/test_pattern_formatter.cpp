@@ -853,3 +853,47 @@ TEST_CASE("mdc context is created lazily", "[pattern_formatter]") {
     }
 }
 #endif
+
+TEST_CASE("full formatter fixed array timestamp cache", "[pattern_formatter]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("full_cache", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, "\n")));
+
+    // 2026-07-14 12:34:56 UTC = 1784032496 seconds since epoch
+    const auto base = spdlog::log_clock::from_time_t(1784032496);
+    logger.log(base, {}, spdlog::level::info, "ms zero");
+    logger.log(base + std::chrono::milliseconds(7), {}, spdlog::level::info, "ms single digit");
+    logger.log(base + std::chrono::milliseconds(42), {}, spdlog::level::info, "ms two digits");
+    logger.log(base + std::chrono::milliseconds(999), {}, spdlog::level::info, "ms three digits");
+    logger.log(base + std::chrono::seconds(4) + std::chrono::milliseconds(15), {},
+               spdlog::level::info, "minute rollover");
+
+    REQUIRE(oss.str() ==
+            "[2026-07-14 12:34:56.000] [full_cache] [info] ms zero\n"
+            "[2026-07-14 12:34:56.007] [full_cache] [info] ms single digit\n"
+            "[2026-07-14 12:34:56.042] [full_cache] [info] ms two digits\n"
+            "[2026-07-14 12:34:56.999] [full_cache] [info] ms three digits\n"
+            "[2026-07-14 12:35:00.015] [full_cache] [info] minute rollover\n");
+}
+
+TEST_CASE("full formatter clone maintains independent timestamp cache", "[pattern_formatter]") {
+    auto original = std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, ""));
+    auto cloned = original->clone();
+
+    const auto t1 = spdlog::log_clock::from_time_t(1784032496) + std::chrono::milliseconds(123);
+    const auto t2 = spdlog::log_clock::from_time_t(1784032497) + std::chrono::milliseconds(456);
+
+    spdlog::details::log_msg msg1(t1, spdlog::source_loc{}, "", spdlog::level::warn, "first");
+    spdlog::details::log_msg msg2(t2, spdlog::source_loc{}, "", spdlog::level::err, "second");
+
+    memory_buf_t buf1;
+    memory_buf_t buf2;
+    original->format(msg1, buf1);
+    cloned->format(msg2, buf2);
+
+    REQUIRE(to_string_view(buf1) == "[2026-07-14 12:34:56.123] [warning] first");
+    REQUIRE(to_string_view(buf2) == "[2026-07-14 12:34:57.456] [error] second");
+}
