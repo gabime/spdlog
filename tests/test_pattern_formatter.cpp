@@ -42,6 +42,47 @@ static std::string log_to_str_with_time(spdlog::log_clock::time_point log_time,
     return oss.str();
 }
 
+TEST_CASE("first timestamp at epoch", "[pattern_formatter][epoch]") {
+    const auto epoch = spdlog::log_clock::from_time_t(0);
+    REQUIRE(log_to_str_with_time(epoch, "message", "%Y-%m-%d %H:%M:%S %v",
+                                 spdlog::pattern_time_type::utc,
+                                 "") == "1970-01-01 00:00:00 message");
+}
+
+TEST_CASE("full formatter first timestamp at epoch", "[pattern_formatter][epoch]") {
+    const auto epoch = spdlog::log_clock::from_time_t(0);
+    REQUIRE(log_to_str_with_time(epoch + std::chrono::milliseconds(123), "message", "%+",
+                                 spdlog::pattern_time_type::utc, "") ==
+            "[1970-01-01 00:00:00.123] [pattern_tester] [info] message");
+}
+
+TEST_CASE("timestamp cache across epoch", "[pattern_formatter][epoch]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("epoch", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(new spdlog::pattern_formatter(
+        "%Y-%m-%d %H:%M:%S.%e %v", spdlog::pattern_time_type::utc, "\n")));
+    const auto epoch = spdlog::log_clock::from_time_t(0);
+    logger.log(epoch, {}, spdlog::level::info, "first");
+    logger.log(epoch + std::chrono::milliseconds(123), {}, spdlog::level::info, "same second");
+    logger.log(epoch + std::chrono::seconds(1), {}, spdlog::level::info, "next second");
+    logger.log(epoch, {}, spdlog::level::info, "back to epoch");
+    REQUIRE(oss.str() ==
+            "1970-01-01 00:00:00.000 first\n"
+            "1970-01-01 00:00:00.123 same second\n"
+            "1970-01-01 00:00:01.000 next second\n"
+            "1970-01-01 00:00:00.000 back to epoch\n");
+}
+
+TEST_CASE("nonzero initial timestamp", "[pattern_formatter][epoch_control]") {
+    const auto time = spdlog::log_clock::from_time_t(1);
+    REQUIRE(log_to_str_with_time(time, "message", "%Y-%m-%d %H:%M:%S %v",
+                                 spdlog::pattern_time_type::utc,
+                                 "") == "1970-01-01 00:00:01 message");
+    REQUIRE(log_to_str_with_time(spdlog::log_clock::from_time_t(0), "message", "%v",
+                                 spdlog::pattern_time_type::utc, "") == "message");
+}
+
 TEST_CASE("custom eol", "[pattern_formatter]") {
     std::string msg = "Hello custom eol test";
     std::string eol = ";)";
@@ -79,6 +120,49 @@ TEST_CASE("date MM/DD/YY ", "[pattern_formatter]") {
         << " Some message\n";
     REQUIRE(log_to_str("Some message", "%D %v", spdlog::pattern_time_type::local, "\n") ==
             oss.str());
+}
+
+TEST_CASE("12 hour clock", "[pattern_formatter]") {
+    using std::chrono::hours;
+    using std::chrono::minutes;
+    const auto midnight = spdlog::log_clock::time_point{};  // 1970-01-01 00:00 UTC
+    const auto utc = spdlog::pattern_time_type::utc;
+
+    REQUIRE(log_to_str_with_time(midnight + minutes(30), "", "%I %r", utc, "\n") ==
+            "12 12:30:00 AM\n");
+    REQUIRE(log_to_str_with_time(midnight + hours(1), "", "%I %r", utc, "\n") ==
+            "01 01:00:00 AM\n");
+    REQUIRE(log_to_str_with_time(midnight + hours(12) + minutes(30), "", "%I %r", utc, "\n") ==
+            "12 12:30:00 PM\n");
+    REQUIRE(log_to_str_with_time(midnight + hours(23), "", "%I %r", utc, "\n") ==
+            "11 11:00:00 PM\n");
+}
+
+// Each date/time flag on its own, so a flag that fails to request localtime is caught.
+// %+ is covered by "full formatter first timestamp at epoch".
+TEST_CASE("date time flags standalone", "[pattern_formatter]") {
+    const auto tp = spdlog::log_clock::from_time_t(1709823849);  // Thu Mar 7 15:04:09 2024 UTC
+    const auto utc = spdlog::pattern_time_type::utc;
+
+    REQUIRE(log_to_str_with_time(tp, "", "%a", utc, "") == "Thu");
+    REQUIRE(log_to_str_with_time(tp, "", "%A", utc, "") == "Thursday");
+    REQUIRE(log_to_str_with_time(tp, "", "%b", utc, "") == "Mar");
+    REQUIRE(log_to_str_with_time(tp, "", "%h", utc, "") == "Mar");
+    REQUIRE(log_to_str_with_time(tp, "", "%B", utc, "") == "March");
+    REQUIRE(log_to_str_with_time(tp, "", "%c", utc, "") == "Thu Mar 7 15:04:09 2024");
+    REQUIRE(log_to_str_with_time(tp, "", "%C", utc, "") == "24");
+    REQUIRE(log_to_str_with_time(tp, "", "%Y", utc, "") == "2024");
+    REQUIRE(log_to_str_with_time(tp, "", "%x", utc, "") == "03/07/24");
+    REQUIRE(log_to_str_with_time(tp, "", "%m", utc, "") == "03");
+    REQUIRE(log_to_str_with_time(tp, "", "%d", utc, "") == "07");
+    REQUIRE(log_to_str_with_time(tp, "", "%H", utc, "") == "15");
+    REQUIRE(log_to_str_with_time(tp, "", "%I", utc, "") == "03");
+    REQUIRE(log_to_str_with_time(tp, "", "%M", utc, "") == "04");
+    REQUIRE(log_to_str_with_time(tp, "", "%S", utc, "") == "09");
+    REQUIRE(log_to_str_with_time(tp, "", "%p", utc, "") == "PM");
+    REQUIRE(log_to_str_with_time(tp, "", "%r", utc, "") == "03:04:09 PM");
+    REQUIRE(log_to_str_with_time(tp, "", "%R", utc, "") == "15:04");
+    REQUIRE(log_to_str_with_time(tp, "", "%X", utc, "") == "15:04:09");
 }
 
 // see test_timezone.cpp for actual UTC offset calculation tests
@@ -268,6 +352,32 @@ TEST_CASE("paddinng_truncate", "[pattern_formatter]") {
     REQUIRE(log_to_str("123456", "%=7!v", spdlog::pattern_time_type::local, "\n") == "123456 \n");
 
     REQUIRE(log_to_str("123456", "%0!v", spdlog::pattern_time_type::local, "\n") == "\n");
+}
+
+TEST_CASE("padding_date_time", "[pattern_formatter]") {
+    const auto utc = spdlog::pattern_time_type::utc;
+    // Sun Aug 3 15:35:46 2014 UTC (single digit day of month)
+    auto tp = std::chrono::system_clock::from_time_t(1407080146);
+    REQUIRE(log_to_str_with_time(tp, "", "[%c]", utc, "") == "[Sun Aug 3 15:35:46 2014]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%25c]", utc, "") == "[  Sun Aug 3 15:35:46 2014]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%-25c]", utc, "") == "[Sun Aug 3 15:35:46 2014  ]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%23!c]", utc, "") == "[Sun Aug 3 15:35:46 2014]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%10!c]", utc, "") == "[Sun Aug 3 ]");
+
+    // Sun Aug 17 15:35:46 2014 UTC (two digit day of month)
+    tp = std::chrono::system_clock::from_time_t(1408289746);
+    REQUIRE(log_to_str_with_time(tp, "", "[%25c]", utc, "") == "[ Sun Aug 17 15:35:46 2014]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%24!c]", utc, "") == "[Sun Aug 17 15:35:46 2014]");
+}
+
+TEST_CASE("padding_epoch_seconds", "[pattern_formatter]") {
+    const auto utc = spdlog::pattern_time_type::utc;
+    auto tp = std::chrono::system_clock::from_time_t(12345);
+    REQUIRE(log_to_str_with_time(tp, "", "[%E]", utc, "") == "[12345]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%8E]", utc, "") == "[   12345]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%-8E]", utc, "") == "[12345   ]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%5!E]", utc, "") == "[12345]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%3!E]", utc, "") == "[123]");
 }
 
 TEST_CASE("padding_truncate_funcname", "[pattern_formatter]") {
@@ -556,6 +666,42 @@ TEST_CASE("override need_localtime", "[pattern_formatter]") {
 }
 
 #ifndef SPDLOG_NO_TLS
+TEST_CASE("mdc context shared with formatters", "[pattern_formatter]") {
+    // Use a fresh thread so earlier tests cannot have initialized its MDC.
+    bool initially_empty = false;
+    bool formatting_keeps_empty = false;
+    bool context_created = false;
+    std::string explicit_output;
+    std::string full_output;
+    std::thread worker([&]() {
+        initially_empty = !spdlog::mdc::has_context();
+        spdlog::pattern_formatter formatter("%+");
+        spdlog::details::log_msg msg(spdlog::source_loc{}, "logger-name", spdlog::level::info,
+                                     "some message");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        formatting_keeps_empty = !spdlog::mdc::has_context();
+
+        spdlog::mdc::put("mdc_key", "mdc_value");
+        context_created = spdlog::mdc::has_context();
+        formatted.clear();
+        formatter.format(msg, formatted);
+        full_output.assign(formatted.data(), formatted.size());
+
+        formatter.set_pattern("%&");
+        formatted.clear();
+        formatter.format(msg, formatted);
+        explicit_output.assign(formatted.data(), formatted.size());
+    });
+    worker.join();
+
+    REQUIRE(initially_empty);
+    REQUIRE(formatting_keeps_empty);
+    REQUIRE(context_created);
+    REQUIRE(full_output.find("mdc_key:mdc_value") != std::string::npos);
+    REQUIRE(explicit_output == std::string("mdc_key:mdc_value") + spdlog::details::os::default_eol);
+}
+
 TEST_CASE("mdc formatter test-1", "[pattern_formatter]") {
     spdlog::mdc::put("mdc_key_1", "mdc_value_1");
     spdlog::mdc::put("mdc_key_2", "mdc_value_2");
@@ -682,5 +828,43 @@ TEST_CASE("mdc empty", "[pattern_formatter]") {
     REQUIRE(to_string_view(formatted) == expected);
 
     SECTION("Tear down") { spdlog::mdc::clear(); }
+}
+
+TEST_CASE("mdc context is created lazily", "[pattern_formatter]") {
+    auto formatter = std::make_shared<spdlog::pattern_formatter>();
+    spdlog::details::log_msg msg(spdlog::source_loc{}, "logger-name", spdlog::level::info,
+                                 "some message");
+
+    SECTION("full formatter does not create the context when mdc is unused") {
+        bool context_created = true;
+        std::thread worker([formatter, msg, &context_created]() {
+            memory_buf_t formatted;
+            formatter->format(msg, formatted);
+            context_created = spdlog::mdc::has_context();
+        });
+        worker.join();
+
+        REQUIRE_FALSE(context_created);
+    }
+
+    SECTION("full formatter renders mdc values set on the same thread") {
+        bool context_created = false;
+        bool rendered = false;
+        std::thread worker([formatter, msg, &context_created, &rendered]() {
+            spdlog::mdc::put("mdc_key", "mdc_value");
+            spdlog::mdc::get_context()["direct_key"] = "direct_value";
+            context_created = spdlog::mdc::has_context();
+
+            memory_buf_t formatted;
+            formatter->format(msg, formatted);
+            std::string output(to_string_view(formatted).data(), to_string_view(formatted).size());
+            rendered =
+                output.find("[direct_key:direct_value mdc_key:mdc_value]") != std::string::npos;
+        });
+        worker.join();
+
+        REQUIRE(context_created);
+        REQUIRE(rendered);
+    }
 }
 #endif
