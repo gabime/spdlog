@@ -132,6 +132,20 @@ TEST_CASE("UTC Offset - Western Hemisphere (USA - Standard Time)", "[timezone][w
     REQUIRE(utc_minutes_offset(tm) == -300);
 }
 
+TEST_CASE("Daily rotation uses local noon across daylight-saving transitions", "[timezone]") {
+    ScopedTZ tz(EST5EDT);
+    const auto local_time = [](int month, int day, int hour) {
+        auto date = make_tm(2024, month, day, hour, 0);
+        return spdlog::log_clock::from_time_t(std::mktime(&date));
+    };
+
+    using spdlog::details::next_daily_rotation;
+    CHECK(next_daily_rotation(local_time(3, 9, 18), 12, 0) == local_time(3, 10, 12));
+    CHECK(next_daily_rotation(local_time(3, 10, 1), 12, 0) == local_time(3, 10, 12));
+    CHECK(next_daily_rotation(local_time(11, 2, 18), 12, 0) == local_time(11, 3, 12));
+    CHECK(next_daily_rotation(local_time(11, 3, 0), 12, 0) == local_time(11, 3, 12));
+}
+
 TEST_CASE("UTC Offset - Eastern Hemisphere (Europe/Israel - Standard Time)", "[timezone][east]") {
     // IST-2IDT: Israel Standard Time (UTC+2)
     ScopedTZ tz(IST_MINUS2_IDT);
