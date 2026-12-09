@@ -67,13 +67,13 @@ protected:
 
         // log the "skipped.." message
         if (skip_counter_ > 0) {
-            std::array<char, 64> buf;
-            auto msg_size = ::snprintf(buf, sizeof(buf), "Skipped %u duplicate messages..",
+            std::array<char, 64> buf{};
+            auto msg_size = ::snprintf(buf.data(), buf.size(), "Skipped %u duplicate messages..",
                                        static_cast<unsigned>(skip_counter_));
-            if (msg_size > 0 && static_cast<size_t>(msg_size) < sizeof(buf)) {
+            if (msg_size > 0 && static_cast<size_t>(msg_size) < buf.size()) {
                 details::log_msg skipped_msg{msg.time, msg.source, msg.logger_name,
                                              skipped_msg_log_level_,
-                                             string_view_t{buf, static_cast<size_t>(msg_size)}};
+                                             string_view_t{buf.data, static_cast<size_t>(msg_size)}};
                 dist_sink<Mutex>::sink_it_(skipped_msg);
             }
         }
