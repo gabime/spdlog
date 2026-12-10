@@ -4,6 +4,7 @@
 #pragma once
 
 #include <ctime>  // std::time_t
+#include <vector>
 #include <spdlog/common.h>
 
 SPDLOG_NAMESPACE_BEGIN
@@ -101,6 +102,13 @@ SPDLOG_API void utf8_to_wstrbuf(string_view_t str, wmemory_buf_t &target);
 // "abc" => ""
 // "abc///" => "abc//"
 SPDLOG_API filename_t dir_name(const filename_t &path);
+
+// Return names (without directory) of all entries in the given directory,
+// excluding "." and "..". Throws spdlog_ex if the directory cannot be opened.
+SPDLOG_API std::vector<filename_t> list_directory(const filename_t &path);
+
+// Return last modification time of the given file, or -1 on failure.
+SPDLOG_API std::time_t file_mtime(const filename_t &filename) SPDLOG_NOEXCEPT;
 
 // Create a dir from the given path.
 // Return true if succeeded or if this dir already exists.

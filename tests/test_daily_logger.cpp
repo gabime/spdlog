@@ -5,6 +5,8 @@
 #include "includes.h"
 #include "spdlog/sinks/hourly_file_sink.h"
 
+#include <fstream>
+
 #ifdef SPDLOG_USE_STD_FORMAT
 using filename_memory_buf_t = std::basic_string<spdlog::filename_t::value_type>;
 #else
@@ -169,6 +171,101 @@ TEST_CASE("daily_logger rotate", "[daily_file_sink]") {
     test_rotate(days_to_run, 20, 10);
 }
 
+TEST_CASE("daily logger removes old files across gaps", "[daily_file_sink]") {
+    using spdlog::log_clock;
+    using spdlog::sinks::daily_file_sink_st;
+    using spdlog::sinks::daily_filename_calculator;
+
+    prepare_logdir();
+
+    spdlog::details::os::create_dir("test_logs");
+
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/daily_gap.txt");
+    auto now = log_clock::now();
+
+    // Files left by previous runs. Create them from oldest to newest so their
+    // modification times keep the chronological order.
+    for (int offset : {-6, -5, -4, -1}) {
+        auto time = now + std::chrono::hours(24 * offset);
+        auto filename = daily_filename_calculator::calc_filename(
+            basename, spdlog::details::os::localtime(log_clock::to_time_t(time)));
+        std::ofstream old_file(filename);
+        old_file << "old\n";
+    }
+
+    // max_files counts all matching files, not only the ones created by this sink.
+    daily_file_sink_st sink{basename, 2, 30, true, 3};
+    sink.log(create_msg(std::chrono::hours(24)));
+    sink.flush();
+
+    REQUIRE(count_files("test_logs") == 3);
+}
+
+TEST_CASE("daily logger with strftime format removes old files", "[daily_file_sink]") {
+    using spdlog::log_clock;
+    using spdlog::sinks::daily_file_format_sink_st;
+    using spdlog::sinks::daily_filename_format_calculator;
+
+    prepare_logdir();
+    spdlog::details::os::create_dir("test_logs");
+
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/format_gap-%Y-%m-%d.log");
+    auto now = log_clock::now();
+
+    for (int offset : {-6, -5, -4, -1}) {
+        auto time = now + std::chrono::hours(24 * offset);
+        auto filename = daily_filename_format_calculator::calc_filename(
+            basename, spdlog::details::os::localtime(log_clock::to_time_t(time)));
+        std::ofstream old_file(filename);
+        old_file << "old\n";
+    }
+
+    daily_file_format_sink_st sink{basename, 2, 30, true, 3};
+    sink.log(create_msg(std::chrono::hours(24)));
+    sink.flush();
+
+    REQUIRE(count_files("test_logs") == 3);
+}
+
+TEST_CASE("daily logger with custom calculator keeps unrelated files", "[daily_file_sink]") {
+    using sink_type = spdlog::sinks::daily_file_sink<spdlog::details::null_mutex,
+                                                     custom_daily_file_name_calculator>;
+
+    prepare_logdir();
+    spdlog::details::os::create_dir("test_logs");
+
+    auto unrelated = SPDLOG_FILENAME_T("test_logs/daily_custom-unrelated");
+    {
+        std::ofstream file(unrelated);
+        file << "keep\n";
+    }
+
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/daily_custom");
+    sink_type sink{basename, 2, 30, true, 1};
+    sink.log(create_msg(std::chrono::hours(24)));
+    sink.flush();
+
+    // Without an exact matcher the sink must not delete files it cannot identify.
+    REQUIRE(spdlog::details::os::path_exists(unrelated));
+}
+
+TEST_CASE("daily logger with custom calculator retains max_files", "[daily_file_sink]") {
+    using sink_type = spdlog::sinks::daily_file_sink<spdlog::details::null_mutex,
+                                                     custom_daily_file_name_calculator>;
+
+    prepare_logdir();
+    spdlog::details::os::create_dir("test_logs");
+
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/daily_custom_max");
+    sink_type sink{basename, 2, 30, true, 3};
+    for (int i = 0; i < 10; ++i) {
+        sink.log(create_msg(std::chrono::seconds{24 * 3600 * i}));
+    }
+    sink.flush();
+
+    REQUIRE(count_files("test_logs") == 3);
+}
+
 TEST_CASE("hourly rotation follows message timestamps", "[hourly_file_sink]") {
     prepare_logdir();
 
@@ -181,8 +278,8 @@ TEST_CASE("hourly rotation follows message timestamps", "[hourly_file_sink]") {
     size_t opens = 0;
     spdlog::file_event_handlers handlers;
     handlers.after_open = [&](const spdlog::filename_t &, std::FILE *) { ++opens; };
-    spdlog::sinks::hourly_file_sink_st sink{
-        SPDLOG_FILENAME_T("test_logs/hourly.txt"), truncate, max_files, handlers};
+    spdlog::sinks::hourly_file_sink_st sink{SPDLOG_FILENAME_T("test_logs/hourly.txt"), truncate,
+                                            max_files, handlers};
     sink.log(create_msg(std::chrono::seconds(0)));
 
     // Use a future local noon so the messages stay in the same hour, without sleeping.

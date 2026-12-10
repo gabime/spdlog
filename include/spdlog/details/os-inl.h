@@ -39,6 +39,7 @@
 
 #else  // unix
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -529,6 +530,86 @@ SPDLOG_INLINE bool create_dir(const filename_t &path) {
 SPDLOG_INLINE filename_t dir_name(const filename_t &path) {
     auto pos = path.find_last_of(folder_seps_filename);
     return pos != filename_t::npos ? path.substr(0, pos) : filename_t{};
+}
+
+SPDLOG_INLINE std::vector<filename_t> list_directory(const filename_t &path) {
+    std::vector<filename_t> entries;
+    const filename_t dir = path.empty() ? SPDLOG_FILENAME_T(".") : path;
+#ifdef _WIN32
+    filename_t pattern = dir;
+    const auto last = pattern.back();
+    if (last != static_cast<filename_t::value_type>('\\') &&
+        last != static_cast<filename_t::value_type>('/')) {
+        pattern += static_cast<filename_t::value_type>('\\');
+    }
+    pattern += SPDLOG_FILENAME_T("*");
+#ifdef SPDLOG_WCHAR_FILENAMES
+    WIN32_FIND_DATAW find_data;
+    HANDLE handle = ::FindFirstFileW(pattern.c_str(), &find_data);
+#else
+    WIN32_FIND_DATAA find_data;
+    HANDLE handle = ::FindFirstFileA(pattern.c_str(), &find_data);
+#endif
+    if (handle == INVALID_HANDLE_VALUE) {
+        if (::GetLastError() == ERROR_FILE_NOT_FOUND) {
+            return entries;
+        }
+        throw_spdlog_ex("Failed opening directory " + filename_to_str(dir), ::GetLastError());
+    }
+    do {
+        const auto *name = find_data.cFileName;
+        if (name[0] == static_cast<filename_t::value_type>('.') &&
+            (name[1] == static_cast<filename_t::value_type>('\0') ||
+             (name[1] == static_cast<filename_t::value_type>('.') &&
+              name[2] == static_cast<filename_t::value_type>('\0')))) {
+            continue;
+        }
+        entries.emplace_back(name);
+#ifdef SPDLOG_WCHAR_FILENAMES
+    } while (::FindNextFileW(handle, &find_data) != 0);
+#else
+    } while (::FindNextFileA(handle, &find_data) != 0);
+#endif
+    ::FindClose(handle);
+#else
+    DIR *dirp = ::opendir(dir.c_str());
+    if (dirp == nullptr) {
+        throw_spdlog_ex("Failed opening directory " + filename_to_str(dir), errno);
+    }
+    struct dirent *entry = nullptr;
+    while ((entry = ::readdir(dirp)) != nullptr) {
+        if (std::strcmp(entry->d_name, ".") == 0 && entry->d_name[1] == '\0') {
+            continue;
+        }
+        if (std::strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        entries.emplace_back(entry->d_name);
+    }
+    ::closedir(dirp);
+#endif
+    return entries;
+}
+
+SPDLOG_INLINE std::time_t file_mtime(const filename_t &filename) SPDLOG_NOEXCEPT {
+#ifdef _WIN32
+    struct _stat st;
+#ifdef SPDLOG_WCHAR_FILENAMES
+    if (::_wstat(filename.c_str(), &st) != 0) {
+        return static_cast<std::time_t>(-1);
+    }
+#else
+    if (::_stat(filename.c_str(), &st) != 0) {
+        return static_cast<std::time_t>(-1);
+    }
+#endif
+#else
+    struct stat st;
+    if (::stat(filename.c_str(), &st) != 0) {
+        return static_cast<std::time_t>(-1);
+    }
+#endif
+    return st.st_mtime;
 }
 
 #ifdef _MSC_VER
