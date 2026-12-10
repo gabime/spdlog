@@ -146,6 +146,25 @@ TEST_CASE("Daily rotation uses local noon across daylight-saving transitions", "
     CHECK(next_daily_rotation(local_time(11, 3, 0), 12, 0) == local_time(11, 3, 12));
 }
 
+TEST_CASE("Daily rotation advances past skipped and repeated local times", "[timezone]") {
+    ScopedTZ tz(EST5EDT);
+    const auto check_rotation = [](int month, int day, int rotation_hour) {
+        auto date = make_tm(2024, month, day, 0, 0);
+        const auto now = spdlog::log_clock::from_time_t(std::mktime(&date));
+
+        const auto first = spdlog::details::next_daily_rotation(now, rotation_hour, 30);
+        CHECK(first > now);
+        CHECK((first - now <= std::chrono::hours(25)));
+
+        const auto second = spdlog::details::next_daily_rotation(first, rotation_hour, 30);
+        CHECK(second > first);
+        CHECK((second - first <= std::chrono::hours(25)));
+    };
+
+    check_rotation(3, 10, 2);
+    check_rotation(11, 3, 1);
+}
+
 TEST_CASE("UTC Offset - Eastern Hemisphere (Europe/Israel - Standard Time)", "[timezone][east]") {
     // IST-2IDT: Israel Standard Time (UTC+2)
     ScopedTZ tz(IST_MINUS2_IDT);
