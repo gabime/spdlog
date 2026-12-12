@@ -83,6 +83,59 @@ TEST_CASE("nonzero initial timestamp", "[pattern_formatter][epoch_control]") {
                                  spdlog::pattern_time_type::utc, "") == "message");
 }
 
+TEST_CASE("full formatter millis within the same second", "[pattern_formatter]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("logger", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, "\n")));
+    // 2026-07-14 12:34:56 UTC, decreasing millis so stale digits would show
+    const auto base = spdlog::log_clock::from_time_t(1784032496);
+    logger.log(base + std::chrono::milliseconds(999), {}, spdlog::level::info, "a");
+    logger.log(base + std::chrono::milliseconds(42), {}, spdlog::level::info, "b");
+    logger.log(base + std::chrono::milliseconds(7), {}, spdlog::level::info, "c");
+    logger.log(base, {}, spdlog::level::info, "d");
+    REQUIRE(oss.str() ==
+            "[2026-07-14 12:34:56.999] [logger] [info] a\n"
+            "[2026-07-14 12:34:56.042] [logger] [info] b\n"
+            "[2026-07-14 12:34:56.007] [logger] [info] c\n"
+            "[2026-07-14 12:34:56.000] [logger] [info] d\n");
+}
+
+TEST_CASE("full formatter second rollover and time going back", "[pattern_formatter]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("logger", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, "\n")));
+    const auto base = spdlog::log_clock::from_time_t(1784032496);
+    logger.log(base + std::chrono::milliseconds(999), {}, spdlog::level::info, "a");
+    logger.log(base + std::chrono::milliseconds(1001), {}, spdlog::level::info, "b");
+    logger.log(base + std::chrono::milliseconds(4005), {}, spdlog::level::info, "c");
+    logger.log(base + std::chrono::milliseconds(500), {}, spdlog::level::info, "d");
+    REQUIRE(oss.str() ==
+            "[2026-07-14 12:34:56.999] [logger] [info] a\n"
+            "[2026-07-14 12:34:57.001] [logger] [info] b\n"
+            "[2026-07-14 12:35:00.005] [logger] [info] c\n"
+            "[2026-07-14 12:34:56.500] [logger] [info] d\n");
+}
+
+TEST_CASE("full formatter color range with cached timestamp", "[pattern_formatter]") {
+    spdlog::pattern_formatter formatter(spdlog::pattern_time_type::utc, "");
+    const auto log_time =
+        spdlog::log_clock::from_time_t(1784032496) + std::chrono::milliseconds(123);
+    // second iteration hits the timestamp cache
+    for (int i = 0; i < 2; ++i) {
+        spdlog::details::log_msg msg(log_time, spdlog::source_loc{}, "logger", spdlog::level::warn,
+                                     "msg");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        REQUIRE(to_string_view(formatted) == "[2026-07-14 12:34:56.123] [logger] [warning] msg");
+        REQUIRE(msg.color_range_start == 36);
+        REQUIRE(msg.color_range_end == 43);
+    }
+}
+
 TEST_CASE("custom eol", "[pattern_formatter]") {
     std::string msg = "Hello custom eol test";
     std::string eol = ";)";
