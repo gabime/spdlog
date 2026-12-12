@@ -26,19 +26,26 @@ namespace details {
 inline log_clock::time_point next_daily_rotation(log_clock::time_point now,
                                                  int rotation_hour,
                                                  int rotation_minute) {
+    const auto to_rotation_time = [](std::tm &date) {
+        const auto timestamp = std::mktime(&date);
+        if (timestamp == static_cast<std::time_t>(-1)) {
+            throw_spdlog_ex("Failed to compute daily log rotation time");
+        }
+        return log_clock::from_time_t(timestamp);
+    };
     tm date = os::localtime(log_clock::to_time_t(now));
     date.tm_hour = rotation_hour;
     date.tm_min = rotation_minute;
     date.tm_sec = 0;
     date.tm_isdst = -1;
     auto today = date;
-    auto rotation_time = log_clock::from_time_t(std::mktime(&today));
+    auto rotation_time = to_rotation_time(today);
     if (rotation_time > now) {
         return rotation_time;
     }
     // Tomorrow's local rotation time can be 23 or 25 hours after today's.
     ++date.tm_mday;
-    return log_clock::from_time_t(std::mktime(&date));
+    return to_rotation_time(date);
 }
 }  // namespace details
 
