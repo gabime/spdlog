@@ -253,6 +253,21 @@ TEST_CASE("color range test6", "[pattern_formatter]") {
     REQUIRE(msg.color_range_end == 2);
 }
 
+TEST_CASE("color range around cached time flags", "[pattern_formatter]") {
+    spdlog::pattern_formatter formatter("[%^%H:%M:%S%$] %v", spdlog::pattern_time_type::utc, "");
+    const auto log_time = spdlog::log_clock::from_time_t(3661);
+    // second iteration hits the time cache
+    for (int i = 0; i < 2; ++i) {
+        spdlog::details::log_msg msg(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                     "msg");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        REQUIRE(to_string_view(formatted) == "[01:01:01] msg");
+        REQUIRE(msg.color_range_start == 1);
+        REQUIRE(msg.color_range_end == 9);
+    }
+}
+
 //
 // Test padding
 //
@@ -607,6 +622,39 @@ TEST_CASE("custom flags-padding", "[pattern_formatter]") {
                                             spdlog::details::os::default_eol);
 
     REQUIRE(to_string_view(formatted) == expected);
+}
+
+class payload_flag : public spdlog::custom_flag_formatter {
+public:
+    void format(const spdlog::details::log_msg &msg,
+                const std::tm &,
+                spdlog::memory_buf_t &dest) override {
+        dest.append(msg.payload.data(), msg.payload.data() + msg.payload.size());
+    }
+
+    std::unique_ptr<custom_flag_formatter> clone() const override {
+        return spdlog::details::make_unique<payload_flag>();
+    }
+};
+
+TEST_CASE("custom flag overriding a time flag", "[pattern_formatter]") {
+    auto formatter =
+        std::make_shared<spdlog::pattern_formatter>(spdlog::pattern_time_type::utc, "");
+    formatter->add_flag<payload_flag>('M').set_pattern("%H:%M:%S");
+    const auto log_time = spdlog::log_clock::from_time_t(3661);
+
+    spdlog::details::log_msg msg1(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                  "first");
+    memory_buf_t formatted1;
+    formatter->format(msg1, formatted1);
+    REQUIRE(to_string_view(formatted1) == "01:first:01");
+
+    // same second: the custom flag must not be served from the time cache
+    spdlog::details::log_msg msg2(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                  "second");
+    memory_buf_t formatted2;
+    formatter->format(msg2, formatted2);
+    REQUIRE(to_string_view(formatted2) == "01:second:01");
 }
 
 TEST_CASE("custom flags-exception", "[pattern_formatter]") {
