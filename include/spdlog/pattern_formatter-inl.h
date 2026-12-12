@@ -866,14 +866,14 @@ public:
 
         const auto year = tm_time.tm_year + 1900;
         const auto month = tm_time.tm_mon + 1;
-        const bool standard_datetime =
-            (year >= 1000 && year <= 9999 && month >= 0 && month <= 99 && tm_time.tm_mday >= 0 &&
-             tm_time.tm_mday <= 99 && tm_time.tm_hour >= 0 && tm_time.tm_hour <= 99 &&
-             tm_time.tm_min >= 0 && tm_time.tm_min <= 99 && tm_time.tm_sec >= 0 &&
-             tm_time.tm_sec <= 99);
 
-        if (standard_datetime) {
-            if (cache_timestamp_ != secs) {
+        if (cache_timestamp_ != secs) {
+            cache_timestamp_ = secs;
+            cache_valid_ = (year >= 1000 && year <= 9999 && month >= 0 && month <= 99 &&
+                            tm_time.tm_mday >= 0 && tm_time.tm_mday <= 99 && tm_time.tm_hour >= 0 &&
+                            tm_time.tm_hour <= 99 && tm_time.tm_min >= 0 && tm_time.tm_min <= 99 &&
+                            tm_time.tm_sec >= 0 && tm_time.tm_sec <= 99);
+            if (cache_valid_) {
                 const auto y_hi = static_cast<uint32_t>(year / 100);
                 const auto y_lo = static_cast<uint32_t>(year % 100);
                 const auto mon = static_cast<uint32_t>(month);
@@ -896,10 +896,10 @@ public:
                 cached_datetime_[16] = static_cast<char>('0' + (min % 10));
                 cached_datetime_[18] = static_cast<char>('0' + (sec / 10));
                 cached_datetime_[19] = static_cast<char>('0' + (sec % 10));
-
-                cache_timestamp_ = secs;
             }
+        }
 
+        if (cache_valid_) {
             auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
             auto ms = static_cast<uint32_t>(millis.count());
             if (ms < 1000) {
@@ -982,6 +982,8 @@ public:
 
 private:
     std::chrono::seconds cache_timestamp_{std::chrono::seconds::min()};
+    // false when tm fields don't fit the fixed layout
+    bool cache_valid_ = false;
     char cached_datetime_[26] = {'[', '0', '0', '0', '0', '-', '0', '0', '-', '0', '0', ' ',
                                  '0', '0', ':', '0', '0', ':', '0', '0', '.', '0', '0', '0',
                                  ']', ' '};
