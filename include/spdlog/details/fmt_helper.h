@@ -94,8 +94,8 @@ inline const char *digits2_table() SPDLOG_NOEXCEPT {
 inline void pad2(int n, memory_buf_t &dest) {
     if (n >= 0 && n < 100)  // 0-99
     {
-        const char *d = digits2_table() + static_cast<size_t>(n) * 2;
-        dest.append(d, d + 2);
+        dest.push_back(static_cast<char>('0' + n / 10));
+        dest.push_back(static_cast<char>('0' + n % 10));
     } else  // unlikely, but just in case, let fmt deal with it
     {
         fmt_lib::format_to(std::back_inserter(dest), SPDLOG_FMT_STRING("{:02}"), n);
@@ -115,12 +115,10 @@ template <typename T>
 inline void pad3(T n, memory_buf_t &dest) {
     static_assert(std::is_unsigned<T>::value, "pad3 must get unsigned T");
     if (n < 1000) {
-        const auto v = static_cast<uint32_t>(n);
-        const auto q = v / 100;
-        const auto r = v - q * 100;
-        const char *d = digits2_table() + r * 2;
-        char buf[3] = {static_cast<char>('0' + q), d[0], d[1]};
-        dest.append(buf, buf + 3);
+        dest.push_back(static_cast<char>(n / 100 + '0'));
+        n = n % 100;
+        dest.push_back(static_cast<char>((n / 10) + '0'));
+        dest.push_back(static_cast<char>((n % 10) + '0'));
     } else {
         append_int(n, dest);
     }
