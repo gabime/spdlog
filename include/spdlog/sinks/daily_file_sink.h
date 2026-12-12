@@ -15,12 +15,40 @@
 
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <iomanip>
 #include <mutex>
 #include <sstream>
 #include <string>
 
 SPDLOG_NAMESPACE_BEGIN
+namespace details {
+inline log_clock::time_point next_daily_rotation(log_clock::time_point now,
+                                                 int rotation_hour,
+                                                 int rotation_minute) {
+    const auto to_rotation_time = [](std::tm &date) {
+        const auto timestamp = std::mktime(&date);
+        if (timestamp == static_cast<std::time_t>(-1)) {
+            throw_spdlog_ex("Failed to compute daily log rotation time");
+        }
+        return log_clock::from_time_t(timestamp);
+    };
+    tm date = os::localtime(log_clock::to_time_t(now));
+    date.tm_hour = rotation_hour;
+    date.tm_min = rotation_minute;
+    date.tm_sec = 0;
+    date.tm_isdst = -1;
+    auto today = date;
+    auto rotation_time = to_rotation_time(today);
+    if (rotation_time > now) {
+        return rotation_time;
+    }
+    // Tomorrow's local rotation time can be 23 or 25 hours after today's.
+    ++date.tm_mday;
+    return to_rotation_time(date);
+}
+}  // namespace details
+
 namespace sinks {
 
 /*
@@ -92,7 +120,7 @@ public:
         auto now = log_clock::now();
         const auto new_filename = FileNameCalc::calc_filename(base_filename_, now_tm(now));
         file_helper_.open(new_filename, truncate_);
-        rotation_tp_ = next_rotation_tp_();
+        rotation_tp_ = details::next_daily_rotation(now, rotation_h_, rotation_m_);
 
         if (max_files_ > 0) {
             init_filenames_q_();
@@ -121,7 +149,7 @@ protected:
         if (should_rotate) {
             const auto new_filename = FileNameCalc::calc_filename(base_filename_, now_tm(time));
             file_helper_.open(new_filename, truncate_);
-            rotation_tp_ = next_rotation_tp_();
+            rotation_tp_ = details::next_daily_rotation(log_clock::now(), rotation_h_, rotation_m_);
         }
         memory_buf_t formatted;
         base_sink<Mutex>::formatter_->format(msg, formatted);
@@ -158,19 +186,6 @@ private:
     tm now_tm(log_clock::time_point tp) {
         time_t tnow = log_clock::to_time_t(tp);
         return details::os::localtime(tnow);
-    }
-
-    log_clock::time_point next_rotation_tp_() {
-        auto now = log_clock::now();
-        tm date = now_tm(now);
-        date.tm_hour = rotation_h_;
-        date.tm_min = rotation_m_;
-        date.tm_sec = 0;
-        auto rotation_time = log_clock::from_time_t(std::mktime(&date));
-        if (rotation_time > now) {
-            return rotation_time;
-        }
-        return {rotation_time + std::chrono::hours(24)};
     }
 
     // Delete the file N rotations ago.
