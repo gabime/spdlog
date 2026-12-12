@@ -867,12 +867,14 @@ public:
         const auto year = tm_time.tm_year + 1900;
         const auto month = tm_time.tm_mon + 1;
 
+        // new second: rebuild the cached date/time digits, or mark the cache invalid
         if (cache_timestamp_ != secs) {
             cache_timestamp_ = secs;
             cache_valid_ = (year >= 1000 && year <= 9999 && month >= 0 && month <= 99 &&
                             tm_time.tm_mday >= 0 && tm_time.tm_mday <= 99 && tm_time.tm_hour >= 0 &&
                             tm_time.tm_hour <= 99 && tm_time.tm_min >= 0 && tm_time.tm_min <= 99 &&
                             tm_time.tm_sec >= 0 && tm_time.tm_sec <= 99);
+            // write the YYYY-MM-DD HH:MM:SS digits into the cache
             if (cache_valid_) {
                 const auto y_hi = static_cast<uint32_t>(year / 100);
                 const auto y_lo = static_cast<uint32_t>(year % 100);
@@ -899,21 +901,25 @@ public:
             }
         }
 
+        // fast path: append "[YYYY-MM-DD HH:MM:SS.mmm] " from the cache
         if (cache_valid_) {
             auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
             auto ms = static_cast<uint32_t>(millis.count());
+            // write the millis into the cache and append all 26 chars at once
             if (ms < 1000) {
                 cached_datetime_[21] = static_cast<char>('0' + (ms / 100));
                 cached_datetime_[22] = static_cast<char>('0' + ((ms / 10) % 10));
                 cached_datetime_[23] = static_cast<char>('0' + (ms % 10));
                 dest.append(cached_datetime_, cached_datetime_ + 26);
             } else {
+                // pre-1970 times: the negative fraction wraps to a huge value, let pad3 print it
                 dest.append(cached_datetime_, cached_datetime_ + 21);
                 fmt_helper::pad3(ms, dest);
                 dest.push_back(']');
                 dest.push_back(' ');
             }
         } else {
+            // slow path: tm fields don't fit the fixed layout (e.g. year outside 1000-9999)
             dest.push_back('[');
             fmt_helper::append_int(year, dest);
             dest.push_back('-');
@@ -941,6 +947,7 @@ public:
             dest.push_back(' ');
         }
 
+        // append level, e.g. "[info] "
         dest.push_back('[');
         // wrap the level name with color
         msg.color_range_start = dest.size();
@@ -950,7 +957,7 @@ public:
         dest.push_back(']');
         dest.push_back(' ');
 
-        // add source location if present
+        // add source location if present, e.g. "[file.cpp:42] "
         if (!msg.source.empty()) {
             dest.push_back('[');
             const char *filename =
@@ -964,8 +971,8 @@ public:
         }
 
 #ifndef SPDLOG_NO_TLS
-        // add mdc if present, but avoid constructing the thread local context when mdc was never
-        // used on this thread
+        // add mdc if present, e.g. "[key1:value1 key2:value2] "
+        // but avoid constructing the thread local context when mdc was never used on this thread
         if (mdc::has_context()) {
             auto &mdc_map = mdc::get_context();
             if (!mdc_map.empty()) {
@@ -976,6 +983,8 @@ public:
             }
         }
 #endif
+
+        // append the log message itself
         // fmt_helper::append_string_view(msg.msg(), dest);
         fmt_helper::append_string_view(msg.payload, dest);
     }
