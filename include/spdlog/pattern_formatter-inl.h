@@ -883,16 +883,20 @@ public:
             cached_datetime_.push_back(':');
 
             fmt_helper::pad2(tm_time.tm_sec, cached_datetime_);
-            cached_datetime_.push_back('.');
+            // millis placeholder, overwritten for each message
+            fmt_helper::append_string_view(".000] ", cached_datetime_);
 
             cache_timestamp_ = secs;
         }
-        dest.append(cached_datetime_.begin(), cached_datetime_.end());
 
         auto millis = fmt_helper::time_fraction<milliseconds>(msg.time);
-        fmt_helper::pad3(static_cast<uint32_t>(millis.count()), dest);
-        dest.push_back(']');
-        dest.push_back(' ');
+        auto ms = static_cast<uint32_t>(millis.count());
+        // write the millis into the cache and append it at once
+        auto *ms_digits = cached_datetime_.data() + cached_datetime_.size() - 5;
+        ms_digits[0] = static_cast<char>('0' + ms / 100);
+        ms_digits[1] = static_cast<char>('0' + ms / 10 % 10);
+        ms_digits[2] = static_cast<char>('0' + ms % 10);
+        dest.append(cached_datetime_.begin(), cached_datetime_.end());
 
         // append logger name if exists
         if (msg.logger_name.size() > 0) {
