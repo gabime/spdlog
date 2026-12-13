@@ -213,3 +213,15 @@ TEST_CASE("hourly rotation follows message timestamps", "[hourly_file_sink]") {
     REQUIRE(opens == 3);
     REQUIRE(spdlog::details::os::path_exists(first_filename) == (max_files == 0));
 }
+
+TEST_CASE("daily retention keeps the active filename on repeated rotation", "[daily_file_sink]") {
+    prepare_logdir();
+    // A literal filename format resolves to the same file across rotation boundaries.
+    spdlog::sinks::daily_file_format_sink_st sink{
+        SPDLOG_FILENAME_T("test_logs/active.log"), 0, 0, false, 1};
+    sink.log(create_msg(std::chrono::seconds(0)));
+    sink.log(create_msg(std::chrono::hours(48)));
+    sink.flush();
+    REQUIRE(spdlog::details::os::path_exists(sink.filename()));
+    require_message_count(spdlog::details::os::filename_to_str(sink.filename()), 2);
+}

@@ -118,8 +118,10 @@ protected:
     void sink_it_(const details::log_msg &msg) override {
         auto time = msg.time;
         bool should_rotate = time >= rotation_tp_;
+        bool filename_changed = false;
         if (should_rotate) {
             const auto new_filename = FileNameCalc::calc_filename(base_filename_, now_tm(time));
+            filename_changed = new_filename != file_helper_.filename();
             file_helper_.open(new_filename, truncate_);
             rotation_tp_ = next_rotation_tp_();
         }
@@ -128,7 +130,7 @@ protected:
         file_helper_.write(formatted);
 
         // Do the cleaning only at the end because it might throw on failure.
-        if (should_rotate && max_files_ > 0) {
+        if (filename_changed && max_files_ > 0) {
             delete_old_();
         }
     }
