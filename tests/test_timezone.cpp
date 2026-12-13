@@ -190,4 +190,20 @@ TEST_CASE("UTC Offset - Edge Case: Invalid Date (Pre-Epoch)", "[timezone][edge]"
 #endif
 }
 
+TEST_CASE("UTC Offset - Formatter with an earlier timestamp", "[timezone][pattern_formatter]") {
+    ScopedTZ tz(EST5EDT);
+    spdlog::pattern_formatter formatter("%Y-%m-%d %H:%M %z", spdlog::pattern_time_type::local, "");
+    auto format_at = [&formatter](std::tm tm) -> std::string {
+        const auto tp = spdlog::log_clock::from_time_t(std::mktime(&tm));
+        spdlog::details::log_msg msg(tp, spdlog::source_loc{}, "", spdlog::level::info, "");
+        spdlog::memory_buf_t dest;
+        formatter.format(msg, dest);
+        return std::string(dest.data(), dest.size());
+    };
+
+    // Summer (EDT) first, then an earlier winter (EST) timestamp, e.g. via logger::log(time_point)
+    REQUIRE(format_at(make_tm(2023, 7, 15, 12, 0)) == "2023-07-15 12:00 -04:00");
+    REQUIRE(format_at(make_tm(2023, 1, 15, 12, 0)) == "2023-01-15 12:00 -05:00");
+}
+
 #endif  // !SPDLOG_NO_TZ_OFFSET
