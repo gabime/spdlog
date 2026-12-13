@@ -558,8 +558,9 @@ private:
     int offset_minutes_{0};
 
     int get_cached_offset(const log_msg &msg, const std::tm &tm_time) {
-        // refresh every 10 seconds
-        if (msg.time - last_update_ >= std::chrono::seconds(10)) {
+        // refresh every 10 seconds, also when a message is 10 seconds older than the last update
+        if (msg.time - last_update_ >= std::chrono::seconds(10) ||
+            last_update_ - msg.time >= std::chrono::seconds(10)) {
             offset_minutes_ = os::utc_minutes_offset(tm_time);
             last_update_ = msg.time;
         }
