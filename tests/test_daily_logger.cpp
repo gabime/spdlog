@@ -213,3 +213,183 @@ TEST_CASE("hourly rotation follows message timestamps", "[hourly_file_sink]") {
     REQUIRE(opens == 3);
     REQUIRE(spdlog::details::os::path_exists(first_filename) == (max_files == 0));
 }
+
+static spdlog::filename_t hourly_filename_at(const spdlog::filename_t &basename,
+                                             spdlog::log_clock::time_point tp) {
+    auto t = spdlog::log_clock::to_time_t(tp);
+    return spdlog::sinks::hourly_filename_calculator::calc_filename(
+        basename, spdlog::details::os::localtime(t));
+}
+
+static void write_seed_file(const spdlog::filename_t &filename, const char *content) {
+    spdlog::details::file_helper helper;
+    helper.open(filename, true);
+    spdlog::memory_buf_t buf;
+    spdlog::details::fmt_helper::append_string_view(content, buf);
+    helper.write(buf);
+    helper.close();
+}
+
+static spdlog::log_clock::time_point future_local_noon() {
+    auto future = spdlog::log_clock::now() + std::chrono::hours(48);
+    auto date = spdlog::details::os::localtime(spdlog::log_clock::to_time_t(future));
+    date.tm_hour = 12;
+    date.tm_min = 0;
+    date.tm_sec = 0;
+    date.tm_isdst = -1;
+    return spdlog::log_clock::from_time_t(std::mktime(&date));
+}
+
+TEST_CASE("hourly retention does not count removed empty init file", "[hourly_file_sink]") {
+    const spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/hourly_retain.txt");
+
+    auto setup_with_prior_files = [&](bool seed_two_prior, bool seed_init_file,
+                                      spdlog::log_clock::time_point &init_time,
+                                      spdlog::filename_t &prev2_file,
+                                      spdlog::filename_t &prev1_file,
+                                      spdlog::filename_t &init_file,
+                                      std::unique_ptr<spdlog::sinks::hourly_file_sink_st> &sink) {
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            prepare_logdir();
+            init_time = spdlog::log_clock::now();
+            init_file = hourly_filename_at(basename, init_time);
+
+            auto prev1_tp = init_time - std::chrono::hours(1);
+            if (hourly_filename_at(basename, prev1_tp) == init_file) {
+                prev1_tp -= std::chrono::hours(1);
+            }
+            prev1_file = hourly_filename_at(basename, prev1_tp);
+
+            auto prev2_tp = prev1_tp - std::chrono::hours(1);
+            if (hourly_filename_at(basename, prev2_tp) == prev1_file) {
+                prev2_tp -= std::chrono::hours(1);
+            }
+            prev2_file = hourly_filename_at(basename, prev2_tp);
+
+            if (seed_two_prior) {
+                write_seed_file(prev2_file, "two hours ago\n");
+            }
+            write_seed_file(prev1_file, "one hour ago\n");
+            if (seed_init_file) {
+                write_seed_file(init_file, "existing init\n");
+            }
+
+            sink.reset(new spdlog::sinks::hourly_file_sink_st{basename, false, 2});
+            if (sink->filename() == init_file) {
+                return;
+            }
+        }
+        REQUIRE(sink->filename() == init_file);
+    };
+
+    spdlog::log_clock::time_point init_time;
+    spdlog::filename_t prev2_file, prev1_file, init_file;
+    std::unique_ptr<spdlog::sinks::hourly_file_sink_st> sink;
+
+    SECTION("idle startup hour with one prior file retains prior file on rotation") {
+        setup_with_prior_files(false, false, init_time, prev2_file, prev1_file, init_file, sink);
+
+        spdlog::details::log_msg msg{"test", spdlog::level::info, "rotated"};
+        msg.time = future_local_noon();
+        sink->log(msg);
+        sink->flush();
+        auto first_rotated = sink->filename();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(file_contents(spdlog::details::os::filename_to_str(prev1_file)) ==
+                "one hour ago\n");
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(count_files("test_logs") == 2);
+
+        msg.time += std::chrono::hours(1);
+        sink->log(msg);
+        sink->flush();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(spdlog::details::os::path_exists(sink->filename()));
+        REQUIRE(count_files("test_logs") == 2);
+    }
+
+    SECTION("idle startup hour with two prior files deletes the oldest on rotation") {
+        setup_with_prior_files(true, false, init_time, prev2_file, prev1_file, init_file, sink);
+
+        spdlog::details::log_msg msg{"test", spdlog::level::info, "rotated"};
+        msg.time = future_local_noon();
+        sink->log(msg);
+        sink->flush();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(init_file));
+        REQUIRE_FALSE(spdlog::details::os::path_exists(prev2_file));
+        REQUIRE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(sink->filename()));
+        REQUIRE(count_files("test_logs") == 2);
+    }
+
+    SECTION("writing to empty init file tracks it and enforces max_files") {
+        setup_with_prior_files(true, false, init_time, prev2_file, prev1_file, init_file, sink);
+
+        spdlog::details::log_msg init_msg{"test", spdlog::level::info, "in startup hour"};
+        init_msg.time = init_time;
+        sink->log(init_msg);
+        sink->flush();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(prev2_file));
+        REQUIRE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(count_files("test_logs") == 2);
+
+        spdlog::details::log_msg msg{"test", spdlog::level::info, "rotated"};
+        msg.time = future_local_noon();
+        sink->log(msg);
+        sink->flush();
+        auto first_rotated = sink->filename();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(count_files("test_logs") == 2);
+
+        msg.time += std::chrono::hours(1);
+        sink->log(msg);
+        sink->flush();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(spdlog::details::os::path_exists(sink->filename()));
+        REQUIRE(count_files("test_logs") == 2);
+    }
+
+    SECTION("existing non-empty init file is retained and rotated normally") {
+        setup_with_prior_files(false, true, init_time, prev2_file, prev1_file, init_file, sink);
+
+        spdlog::details::log_msg init_msg{"test", spdlog::level::info, "in startup hour"};
+        init_msg.time = init_time;
+        sink->log(init_msg);
+        sink->flush();
+        REQUIRE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(count_files("test_logs") == 2);
+
+        spdlog::details::log_msg msg{"test", spdlog::level::info, "rotated"};
+        msg.time = future_local_noon();
+        sink->log(msg);
+        sink->flush();
+        auto first_rotated = sink->filename();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(prev1_file));
+        REQUIRE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(count_files("test_logs") == 2);
+
+        msg.time += std::chrono::hours(1);
+        sink->log(msg);
+        sink->flush();
+
+        REQUIRE_FALSE(spdlog::details::os::path_exists(init_file));
+        REQUIRE(spdlog::details::os::path_exists(first_rotated));
+        REQUIRE(spdlog::details::os::path_exists(sink->filename()));
+        REQUIRE(count_files("test_logs") == 2);
+    }
+}
