@@ -62,7 +62,7 @@ public:
         rotation_tp_ = next_rotation_tp_(now);
 
         if (max_files_ > 0) {
-            init_filenames_q_();
+            init_filenames_q_(now);
         }
     }
 
@@ -79,18 +79,21 @@ protected:
             if (remove_init_file_) {
                 file_helper_.close();
                 details::os::remove(file_helper_.filename());
+                remove_init_file_ = false;
             }
             auto filename = FileNameCalc::calc_filename(base_filename_, now_tm(time));
             file_helper_.open(filename, truncate_);
             rotation_tp_ = next_rotation_tp_(time);
         }
-        remove_init_file_ = false;
         memory_buf_t formatted;
         base_sink<Mutex>::formatter_->format(msg, formatted);
         file_helper_.write(formatted);
 
+        bool track_init_file = remove_init_file_;
+        remove_init_file_ = false;
+
         // Do the cleaning only at the end because it might throw on failure.
-        if (should_rotate && max_files_ > 0) {
+        if ((should_rotate || track_init_file) && max_files_ > 0) {
             delete_old_();
         }
     }
@@ -98,15 +101,24 @@ protected:
     void flush_() override { file_helper_.flush(); }
 
 private:
-    void init_filenames_q_() {
+    void init_filenames_q_(log_clock::time_point now) {
         using details::os::path_exists;
 
         filenames_q_ = details::circular_q<filename_t>(static_cast<size_t>(max_files_));
         std::vector<filename_t> filenames;
-        auto now = log_clock::now();
+        if (remove_init_file_) {
+            now -= std::chrono::hours(1);
+            if (FileNameCalc::calc_filename(base_filename_, now_tm(now)) ==
+                file_helper_.filename()) {
+                now -= std::chrono::hours(1);
+            }
+        }
         while (filenames.size() < max_files_) {
             auto filename = FileNameCalc::calc_filename(base_filename_, now_tm(now));
             if (!path_exists(filename)) {
+                break;
+            }
+            if (remove_init_file_ && filename == file_helper_.filename()) {
                 break;
             }
             filenames.emplace_back(filename);
