@@ -83,6 +83,59 @@ TEST_CASE("nonzero initial timestamp", "[pattern_formatter][epoch_control]") {
                                  spdlog::pattern_time_type::utc, "") == "message");
 }
 
+TEST_CASE("full formatter millis within the same second", "[pattern_formatter]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("logger", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, "\n")));
+    // 2026-07-14 12:34:56 UTC, decreasing millis so stale digits would show
+    const auto base = spdlog::log_clock::from_time_t(1784032496);
+    logger.log(base + std::chrono::milliseconds(999), {}, spdlog::level::info, "a");
+    logger.log(base + std::chrono::milliseconds(42), {}, spdlog::level::info, "b");
+    logger.log(base + std::chrono::milliseconds(7), {}, spdlog::level::info, "c");
+    logger.log(base, {}, spdlog::level::info, "d");
+    REQUIRE(oss.str() ==
+            "[2026-07-14 12:34:56.999] [logger] [info] a\n"
+            "[2026-07-14 12:34:56.042] [logger] [info] b\n"
+            "[2026-07-14 12:34:56.007] [logger] [info] c\n"
+            "[2026-07-14 12:34:56.000] [logger] [info] d\n");
+}
+
+TEST_CASE("full formatter second rollover and time going back", "[pattern_formatter]") {
+    std::ostringstream oss;
+    auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger logger("logger", sink);
+    logger.set_formatter(std::unique_ptr<spdlog::formatter>(
+        new spdlog::pattern_formatter(spdlog::pattern_time_type::utc, "\n")));
+    const auto base = spdlog::log_clock::from_time_t(1784032496);
+    logger.log(base + std::chrono::milliseconds(999), {}, spdlog::level::info, "a");
+    logger.log(base + std::chrono::milliseconds(1001), {}, spdlog::level::info, "b");
+    logger.log(base + std::chrono::milliseconds(4005), {}, spdlog::level::info, "c");
+    logger.log(base + std::chrono::milliseconds(500), {}, spdlog::level::info, "d");
+    REQUIRE(oss.str() ==
+            "[2026-07-14 12:34:56.999] [logger] [info] a\n"
+            "[2026-07-14 12:34:57.001] [logger] [info] b\n"
+            "[2026-07-14 12:35:00.005] [logger] [info] c\n"
+            "[2026-07-14 12:34:56.500] [logger] [info] d\n");
+}
+
+TEST_CASE("full formatter color range with cached timestamp", "[pattern_formatter]") {
+    spdlog::pattern_formatter formatter(spdlog::pattern_time_type::utc, "");
+    const auto log_time =
+        spdlog::log_clock::from_time_t(1784032496) + std::chrono::milliseconds(123);
+    // second iteration hits the timestamp cache
+    for (int i = 0; i < 2; ++i) {
+        spdlog::details::log_msg msg(log_time, spdlog::source_loc{}, "logger", spdlog::level::warn,
+                                     "msg");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        REQUIRE(to_string_view(formatted) == "[2026-07-14 12:34:56.123] [logger] [warning] msg");
+        REQUIRE(msg.color_range_start == 36);
+        REQUIRE(msg.color_range_end == 43);
+    }
+}
+
 TEST_CASE("custom eol", "[pattern_formatter]") {
     std::string msg = "Hello custom eol test";
     std::string eol = ";)";
@@ -136,6 +189,33 @@ TEST_CASE("12 hour clock", "[pattern_formatter]") {
             "12 12:30:00 PM\n");
     REQUIRE(log_to_str_with_time(midnight + hours(23), "", "%I %r", utc, "\n") ==
             "11 11:00:00 PM\n");
+}
+
+// Each date/time flag on its own, so a flag that fails to request localtime is caught.
+// %+ is covered by "full formatter first timestamp at epoch".
+TEST_CASE("date time flags standalone", "[pattern_formatter]") {
+    const auto tp = spdlog::log_clock::from_time_t(1709823849);  // Thu Mar 7 15:04:09 2024 UTC
+    const auto utc = spdlog::pattern_time_type::utc;
+
+    REQUIRE(log_to_str_with_time(tp, "", "%a", utc, "") == "Thu");
+    REQUIRE(log_to_str_with_time(tp, "", "%A", utc, "") == "Thursday");
+    REQUIRE(log_to_str_with_time(tp, "", "%b", utc, "") == "Mar");
+    REQUIRE(log_to_str_with_time(tp, "", "%h", utc, "") == "Mar");
+    REQUIRE(log_to_str_with_time(tp, "", "%B", utc, "") == "March");
+    REQUIRE(log_to_str_with_time(tp, "", "%c", utc, "") == "Thu Mar 7 15:04:09 2024");
+    REQUIRE(log_to_str_with_time(tp, "", "%C", utc, "") == "24");
+    REQUIRE(log_to_str_with_time(tp, "", "%Y", utc, "") == "2024");
+    REQUIRE(log_to_str_with_time(tp, "", "%x", utc, "") == "03/07/24");
+    REQUIRE(log_to_str_with_time(tp, "", "%m", utc, "") == "03");
+    REQUIRE(log_to_str_with_time(tp, "", "%d", utc, "") == "07");
+    REQUIRE(log_to_str_with_time(tp, "", "%H", utc, "") == "15");
+    REQUIRE(log_to_str_with_time(tp, "", "%I", utc, "") == "03");
+    REQUIRE(log_to_str_with_time(tp, "", "%M", utc, "") == "04");
+    REQUIRE(log_to_str_with_time(tp, "", "%S", utc, "") == "09");
+    REQUIRE(log_to_str_with_time(tp, "", "%p", utc, "") == "PM");
+    REQUIRE(log_to_str_with_time(tp, "", "%r", utc, "") == "03:04:09 PM");
+    REQUIRE(log_to_str_with_time(tp, "", "%R", utc, "") == "15:04");
+    REQUIRE(log_to_str_with_time(tp, "", "%X", utc, "") == "15:04:09");
 }
 
 // see test_timezone.cpp for actual UTC offset calculation tests
@@ -224,6 +304,21 @@ TEST_CASE("color range test6", "[pattern_formatter]") {
     formatter->format(msg, formatted);
     REQUIRE(msg.color_range_start == 0);
     REQUIRE(msg.color_range_end == 2);
+}
+
+TEST_CASE("color range around cached time flags", "[pattern_formatter]") {
+    spdlog::pattern_formatter formatter("[%^%H:%M:%S%$] %v", spdlog::pattern_time_type::utc, "");
+    const auto log_time = spdlog::log_clock::from_time_t(3661);
+    // second iteration hits the time cache
+    for (int i = 0; i < 2; ++i) {
+        spdlog::details::log_msg msg(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                     "msg");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        REQUIRE(to_string_view(formatted) == "[01:01:01] msg");
+        REQUIRE(msg.color_range_start == 1);
+        REQUIRE(msg.color_range_end == 9);
+    }
 }
 
 //
@@ -582,6 +677,39 @@ TEST_CASE("custom flags-padding", "[pattern_formatter]") {
     REQUIRE(to_string_view(formatted) == expected);
 }
 
+class payload_flag : public spdlog::custom_flag_formatter {
+public:
+    void format(const spdlog::details::log_msg &msg,
+                const std::tm &,
+                spdlog::memory_buf_t &dest) override {
+        dest.append(msg.payload.data(), msg.payload.data() + msg.payload.size());
+    }
+
+    std::unique_ptr<custom_flag_formatter> clone() const override {
+        return spdlog::details::make_unique<payload_flag>();
+    }
+};
+
+TEST_CASE("custom flag overriding a time flag", "[pattern_formatter]") {
+    auto formatter =
+        std::make_shared<spdlog::pattern_formatter>(spdlog::pattern_time_type::utc, "");
+    formatter->add_flag<payload_flag>('M').set_pattern("%H:%M:%S");
+    const auto log_time = spdlog::log_clock::from_time_t(3661);
+
+    spdlog::details::log_msg msg1(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                  "first");
+    memory_buf_t formatted1;
+    formatter->format(msg1, formatted1);
+    REQUIRE(to_string_view(formatted1) == "01:first:01");
+
+    // same second: the custom flag must not be served from the time cache
+    spdlog::details::log_msg msg2(log_time, spdlog::source_loc{}, "test", spdlog::level::info,
+                                  "second");
+    memory_buf_t formatted2;
+    formatter->format(msg2, formatted2);
+    REQUIRE(to_string_view(formatted2) == "01:second:01");
+}
+
 TEST_CASE("custom flags-exception", "[pattern_formatter]") {
     auto formatter = std::make_shared<spdlog::pattern_formatter>();
     formatter->add_flag<custom_test_flag>('t', "throw_me")
@@ -624,6 +752,42 @@ TEST_CASE("override need_localtime", "[pattern_formatter]") {
 }
 
 #ifndef SPDLOG_NO_TLS
+TEST_CASE("mdc context shared with formatters", "[pattern_formatter]") {
+    // Use a fresh thread so earlier tests cannot have initialized its MDC.
+    bool initially_empty = false;
+    bool formatting_keeps_empty = false;
+    bool context_created = false;
+    std::string explicit_output;
+    std::string full_output;
+    std::thread worker([&]() {
+        initially_empty = !spdlog::mdc::has_context();
+        spdlog::pattern_formatter formatter("%+");
+        spdlog::details::log_msg msg(spdlog::source_loc{}, "logger-name", spdlog::level::info,
+                                     "some message");
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+        formatting_keeps_empty = !spdlog::mdc::has_context();
+
+        spdlog::mdc::put("mdc_key", "mdc_value");
+        context_created = spdlog::mdc::has_context();
+        formatted.clear();
+        formatter.format(msg, formatted);
+        full_output.assign(formatted.data(), formatted.size());
+
+        formatter.set_pattern("%&");
+        formatted.clear();
+        formatter.format(msg, formatted);
+        explicit_output.assign(formatted.data(), formatted.size());
+    });
+    worker.join();
+
+    REQUIRE(initially_empty);
+    REQUIRE(formatting_keeps_empty);
+    REQUIRE(context_created);
+    REQUIRE(full_output.find("mdc_key:mdc_value") != std::string::npos);
+    REQUIRE(explicit_output == std::string("mdc_key:mdc_value") + spdlog::details::os::default_eol);
+}
+
 TEST_CASE("mdc formatter test-1", "[pattern_formatter]") {
     spdlog::mdc::put("mdc_key_1", "mdc_value_1");
     spdlog::mdc::put("mdc_key_2", "mdc_value_2");

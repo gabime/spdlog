@@ -27,6 +27,7 @@ void custom_flags_example();
 void file_events_example();
 void replace_default_logger_example();
 void mdc_example();
+void rate_limit_example();
 
 #include "spdlog/spdlog.h"
 #include "spdlog/cfg/env.h"   // support for loading levels from the environment variable
@@ -86,6 +87,7 @@ int main(int, char *[]) {
         file_events_example();
         replace_default_logger_example();
         mdc_example();
+        rate_limit_example();
 
         // Flush all *registered* loggers using a worker thread every 3 seconds.
         // note: registered loggers *must* be thread safe for this to work correctly!
@@ -399,3 +401,12 @@ void mdc_example() {
     // if TLS feature is disabled
 }
 #endif
+
+// Rate-limited logging: log only every n-th call, or at most once per interval.
+#include "spdlog/rate_limit.h"
+void rate_limit_example() {
+    for (int i = 0; i < 1000; ++i) {
+        SPDLOG_INFO_EVERY_N(100, "Processed {} items", i);  // logs i = 0, 100, 200, ...
+        SPDLOG_WARN_THROTTLE(std::chrono::seconds(1), "Queue backlog: {}", 1000 - i);  // logs once
+    }
+}
