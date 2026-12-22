@@ -20,6 +20,31 @@ $ cd spdlog && mkdir build && cd build
 $ cmake .. && cmake --build .
 ```
 see example [CMakeLists.txt](example/CMakeLists.txt) on how to use.
+#### Sharing the registry across modules
+To share registered loggers and global settings between an executable and its
+shared libraries, build spdlog as a shared library and link every module to the
+same `spdlog::spdlog` target. Deploy the modules so they load the same spdlog
+library instance rather than private copies:
+
+```cmake
+set(SPDLOG_BUILD_SHARED ON)
+add_subdirectory(path/to/spdlog)
+
+add_executable(app app.cpp)
+add_library(plugin_a SHARED plugin_a.cpp)
+add_library(plugin_b SHARED plugin_b.cpp)
+
+target_link_libraries(app PRIVATE spdlog::spdlog)
+target_link_libraries(plugin_a PRIVATE spdlog::spdlog)
+target_link_libraries(plugin_b PRIVATE spdlog::spdlog)
+```
+
+Header-only or static copies linked separately into modules do not
+provide a portable shared registry. Some ELF toolchains may coalesce symbols
+in these configurations, but this behavior is not guaranteed. If modules use separate
+spdlog instances, pass loggers or logging configuration through the
+application's own interfaces instead of relying on registry operations to
+cross module boundaries.
 
 ## Platforms
 * Linux, FreeBSD, OpenBSD, Solaris, AIX
