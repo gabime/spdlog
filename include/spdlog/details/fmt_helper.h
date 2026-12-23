@@ -170,6 +170,14 @@ inline void pad9(T n, memory_buf_t &dest) {
     }
 }
 
+// Like chrono::floor<seconds> (C++17), even before the epoch.
+inline std::chrono::seconds floor_seconds(log_clock::time_point tp) {
+    using std::chrono::seconds;
+    const auto elapsed = tp.time_since_epoch();
+    const auto secs = std::chrono::duration_cast<seconds>(elapsed);
+    return secs > elapsed ? secs - seconds(1) : secs;
+}
+
 // return fraction of a second of the given time_point.
 // e.g.
 // fraction<std::milliseconds>(tp) -> will return the millis part of the second
@@ -177,9 +185,12 @@ template <typename ToDuration>
 inline ToDuration time_fraction(log_clock::time_point tp) {
     using std::chrono::duration_cast;
     using std::chrono::seconds;
-    auto duration = tp.time_since_epoch();
-    auto secs = duration_cast<seconds>(duration);
-    return duration_cast<ToDuration>(duration) - duration_cast<ToDuration>(secs);
+    // Normalize before reducing precision so -1us gives 999ms, not 0ms.
+    auto fraction = tp.time_since_epoch() % seconds(1);
+    if (fraction < log_clock::duration::zero()) {
+        fraction += seconds(1);
+    }
+    return duration_cast<ToDuration>(fraction);
 }
 
 }  // namespace fmt_helper
