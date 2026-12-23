@@ -275,10 +275,10 @@ void set_level_example()
 
     spdlog::trace("trace message to the logger2 (specified as default)");
 
-    spdlog::set_level(spdlog::level::off) // (sic!) set level for *all* registered loggers to off (disable)
+    spdlog::set_level(spdlog::level::off); // (sic!) set level for *all* registered loggers to off (disable)
   
-    logger1.warn("warn message will not appear because the level set to off");
-    logger2.warn("warn message will not appear because the level set to off");
+    logger1->warn("warn message will not appear because the level set to off");
+    logger2->warn("warn message will not appear because the level set to off");
     spdlog::warn("warn message will not appear because the level set to off");
 }
 ```
