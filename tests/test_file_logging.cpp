@@ -4,6 +4,11 @@
  */
 #include "includes.h"
 
+#ifdef _WIN32
+#include "spdlog/details/windows_include.h"
+#include <winioctl.h>
+#endif
+
 #define SIMPLE_LOG "test_logs/simple_log"
 #define ROTATING_LOG "test_logs/rotating_log"
 
@@ -360,3 +365,36 @@ TEST_CASE("custom_buffer_size_rotating_tracks_reopen_callbacks", "[rotating_logg
                                    spdlog::details::os::default_eol,
                                    spdlog::details::os::default_eol));
 }
+
+#ifdef _WIN32
+// Sparse, so that the test doesn't need the time or disk space of a real log of this size.
+static void create_sparse_file(const char *filename, LONGLONG size) {
+    HANDLE file = ::CreateFileA(filename, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(file != INVALID_HANDLE_VALUE);
+    DWORD bytes_returned = 0;
+    LARGE_INTEGER end;
+    end.QuadPart = size;
+    const bool success = ::DeviceIoControl(file, FSCTL_SET_SPARSE, nullptr, 0, nullptr, 0,
+                                           &bytes_returned, nullptr) &&
+                         ::SetFilePointerEx(file, end, nullptr, FILE_BEGIN) && ::SetEndOfFile(file);
+    ::CloseHandle(file);
+    REQUIRE(success);
+}
+
+TEST_CASE("rotating_file_logger_2gb", "[rotating_logger]") {
+    prepare_logdir();
+    const LONGLONG large_size = 0x80000000LL;
+    REQUIRE(spdlog::details::os::create_dir(SPDLOG_FILENAME_T("test_logs")));
+    create_sparse_file(ROTATING_LOG, large_size);
+    spdlog::filename_t basename = SPDLOG_FILENAME_T(ROTATING_LOG);
+    REQUIRE(spdlog::details::os::path_exists(basename));
+
+    auto logger = spdlog::rotating_logger_mt("logger", basename, 1024, 1);
+    logger->info("Test message");
+    logger->flush();
+
+    require_message_count(ROTATING_LOG, 1);
+    REQUIRE(get_filesize(ROTATING_LOG ".1") == static_cast<std::size_t>(large_size));
+}
+#endif
