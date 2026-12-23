@@ -856,13 +856,9 @@ public:
         : flag_formatter(padinfo) {}
 
     void format(const details::log_msg &msg, const std::tm &tm_time, memory_buf_t &dest) override {
-        using std::chrono::duration_cast;
         using std::chrono::milliseconds;
-        using std::chrono::seconds;
 
-        // cache the date/time part for the next second.
-        auto duration = msg.time.time_since_epoch();
-        auto secs = duration_cast<seconds>(duration);
+        const auto secs = fmt_helper::floor_seconds(msg.time);
 
         if (cache_timestamp_ != secs || cached_datetime_.size() == 0) {
             cached_datetime_.clear();
@@ -961,15 +957,16 @@ public:
         : children_(std::move(children)) {}
 
     void format(const details::log_msg &msg, const std::tm &tm_time, memory_buf_t &dest) override {
-        const auto secs =
-            std::chrono::duration_cast<std::chrono::seconds>(msg.time.time_since_epoch());
+        const auto secs = fmt_helper::floor_seconds(msg.time);
         if (!has_cached_ || cache_timestamp_ != secs) {
             cached_.clear();
             for (auto &f : children_) {
                 f->format(msg, tm_time, cached_);
             }
             cache_timestamp_ = secs;
-            has_cached_ = true;
+            // Before the epoch, %E truncates toward zero but calendar fields round down.
+            // A single cached second cannot represent both.
+            has_cached_ = secs.count() >= 0;
         }
         dest.append(cached_.data(), cached_.data() + cached_.size());
     }
@@ -1055,8 +1052,7 @@ SPDLOG_INLINE std::unique_ptr<formatter> pattern_formatter::clone() const {
 
 SPDLOG_INLINE void pattern_formatter::format(const details::log_msg &msg, memory_buf_t &dest) {
     if (need_localtime_) {
-        const auto secs =
-            std::chrono::duration_cast<std::chrono::seconds>(msg.time.time_since_epoch());
+        const auto secs = details::fmt_helper::floor_seconds(msg.time);
         if (secs != last_log_secs_ || cached_tm_.tm_mday == 0) {
             cached_tm_ = get_time_(msg);
             last_log_secs_ = secs;
@@ -1079,10 +1075,12 @@ SPDLOG_INLINE void pattern_formatter::set_pattern(std::string pattern) {
 SPDLOG_INLINE void pattern_formatter::need_localtime(bool need) { need_localtime_ = need; }
 
 SPDLOG_INLINE std::tm pattern_formatter::get_time_(const details::log_msg &msg) const {
+    const auto secs = details::fmt_helper::floor_seconds(msg.time);
+    const auto timestamp = static_cast<std::time_t>(secs.count());
     if (pattern_time_type_ == pattern_time_type::local) {
-        return details::os::localtime(log_clock::to_time_t(msg.time));
+        return details::os::localtime(timestamp);
     }
-    return details::os::gmtime(log_clock::to_time_t(msg.time));
+    return details::os::gmtime(timestamp);
 }
 
 template <typename Padder>

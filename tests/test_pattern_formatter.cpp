@@ -56,6 +56,34 @@ TEST_CASE("full formatter first timestamp at epoch", "[pattern_formatter][epoch]
             "[1970-01-01 00:00:00.123] [pattern_tester] [info] message");
 }
 
+TEST_CASE("fractional timestamps before epoch", "[pattern_formatter][epoch]") {
+    const auto epoch = spdlog::log_clock::from_time_t(0);
+    const auto utc = spdlog::pattern_time_type::utc;
+    const auto pattern = "%e %f %F";
+    REQUIRE(log_to_str_with_time(epoch - std::chrono::microseconds(1), "", pattern, utc, "") ==
+            "999 999999 999999000");
+    REQUIRE(log_to_str_with_time(epoch - std::chrono::seconds(1), "", pattern, utc, "") ==
+            "000 000000 000000000");
+}
+
+#ifndef _WIN32  // Windows CRT does not support negative calendar timestamps.
+TEST_CASE("calendar caches cross epoch within one second", "[pattern_formatter][epoch]") {
+    spdlog::pattern_formatter formatter("%E %Y-%m-%d %T.%e | %+", spdlog::pattern_time_type::utc, "\n");
+    spdlog::details::log_msg msg("replay", spdlog::level::info, "event");
+    const auto epoch = spdlog::log_clock::from_time_t(0);
+    memory_buf_t out;
+    for (int ms : {0, -1000, -500, 0}) {
+        msg.time = epoch + std::chrono::milliseconds(ms);
+        formatter.format(msg, out);
+    }
+    REQUIRE(to_string_view(out) ==
+            "0 1970-01-01 00:00:00.000 | [1970-01-01 00:00:00.000] [replay] [info] event\n"
+            "-1 1969-12-31 23:59:59.000 | [1969-12-31 23:59:59.000] [replay] [info] event\n"
+            "0 1969-12-31 23:59:59.500 | [1969-12-31 23:59:59.500] [replay] [info] event\n"
+            "0 1970-01-01 00:00:00.000 | [1970-01-01 00:00:00.000] [replay] [info] event\n");
+}
+#endif
+
 TEST_CASE("timestamp cache across epoch", "[pattern_formatter][epoch]") {
     std::ostringstream oss;
     auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
