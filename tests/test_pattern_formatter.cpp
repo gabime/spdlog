@@ -396,6 +396,14 @@ TEST_CASE("left_padded_huge", "[pattern_formatter]") {
             "[pattern_tester                                                  ] Some message\n");
 }
 
+TEST_CASE("left_padded_width_overflow", "[pattern_formatter]") {
+    // 2^64 + 8: accumulating this width in a size_t wraps to 8, below the
+    // 64 cap. It must saturate at the cap like any other huge width.
+    REQUIRE(log_to_str("Some message", "[%-18446744073709551624n] %v",
+                       spdlog::pattern_time_type::local, "\n") ==
+            "[pattern_tester                                                  ] Some message\n");
+}
+
 TEST_CASE("left_padded_max", "[pattern_formatter]") {
     REQUIRE(log_to_str("Some message", "[%-64n] %v", spdlog::pattern_time_type::local, "\n") ==
             "[pattern_tester                                                  ] Some message\n");
