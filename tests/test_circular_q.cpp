@@ -1,6 +1,8 @@
 #include "includes.h"
 #include "spdlog/details/circular_q.h"
 
+#include <limits>
+
 using q_type = spdlog::details::circular_q<size_t>;
 TEST_CASE("test_size", "[circular_q]") {
     const size_t q_size = 4;
@@ -76,4 +78,9 @@ TEST_CASE("test_self_assignment", "[circular_q]") {
 #elif defined(__GNUC__) && __GNUC__ >= 13
 #pragma GCC diagnostic pop
 #endif
+}
+
+TEST_CASE("test_max_items_overflow", "[circular_q]") {
+    // SIZE_MAX + 1 would wrap to 0 and silently disable the queue.
+    REQUIRE_THROWS_AS(q_type((std::numeric_limits<size_t>::max)()), spdlog::spdlog_ex);
 }

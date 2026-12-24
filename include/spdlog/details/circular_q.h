@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cassert>
+#include <limits>
 #include <vector>
 
 #include "spdlog/common.h"
@@ -28,7 +29,14 @@ public:
     explicit circular_q(size_t max_items)
         : max_items_(max_items + 1)  // one item is reserved as marker for full q
           ,
-          v_(max_items_) {}
+          v_(max_items_) {
+        // max_items + 1 wraps to 0 for SIZE_MAX, which would silently
+        // create a disabled queue that drops every item instead of
+        // failing like other oversized allocations.
+        if (max_items == (std::numeric_limits<size_t>::max)()) {
+            throw_spdlog_ex("circular_q: max_items overflow");
+        }
+    }
 
     circular_q(const circular_q &) = default;
     circular_q &operator=(const circular_q &) = default;
