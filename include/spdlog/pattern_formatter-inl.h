@@ -1365,7 +1365,13 @@ SPDLOG_INLINE details::padding_info pattern_formatter::handle_padspec_(
     auto width = static_cast<size_t>(*it) - '0';
     for (++it; it != end && std::isdigit(static_cast<unsigned char>(*it)); ++it) {
         auto digit = static_cast<size_t>(*it) - '0';
-        width = width * 10 + digit;
+        // Saturate instead of accumulating without bound: a width with
+        // enough digits would overflow size_t and wrap back below
+        // max_width (e.g. 18446744073709551624 wraps to 8), silently
+        // defeating the cap below. Digits are still consumed.
+        if (width < max_width) {
+            width = width * 10 + digit;
+        }
     }
 
     // search for the optional truncate marker '!'
