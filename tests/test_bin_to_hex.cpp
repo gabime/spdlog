@@ -95,3 +95,22 @@ TEST_CASE("to_hex_no_ascii", "[to_hex]") {
     REQUIRE(
         ends_with(oss.str(), "090A0B410C4BFFFF" + std::string(spdlog::details::os::default_eol)));
 }
+
+TEST_CASE("to_hex_empty_show_ascii", "[to_hex]") {
+    std::ostringstream oss;
+    auto oss_sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(oss);
+    spdlog::logger oss_logger("oss", oss_sink);
+    oss_logger.set_pattern("%v");
+
+    std::vector<unsigned char> v;
+    oss_logger.info("{}", spdlog::to_hex(v));
+    REQUIRE(oss.str() == spdlog::details::os::default_eol);
+
+    oss.str("");
+    oss_logger.info("{:a}", spdlog::to_hex(v));
+    REQUIRE(oss.str() == spdlog::details::os::default_eol);
+
+    oss.str("");
+    oss_logger.info("{:Xsa}", spdlog::to_hex(v));
+    REQUIRE(oss.str() == spdlog::details::os::default_eol);
+}
