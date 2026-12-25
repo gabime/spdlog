@@ -186,7 +186,7 @@ struct formatter<SPDLOG_NAMESPACE::details::dump_info<T>, char> {
             *inserter++ = hex_chars[(ch >> 4) & 0x0f];
             *inserter++ = hex_chars[ch & 0x0f];
         }
-        if (show_ascii)  // add ascii to last line
+        if (show_ascii && the_range.get_begin() != the_range.get_end())  // add ascii to last line
         {
             if (the_range.get_end() - the_range.get_begin() > size_per_line) {
                 auto blank_num = size_per_line - (the_range.get_end() - start_of_line);
