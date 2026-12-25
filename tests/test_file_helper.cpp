@@ -208,3 +208,46 @@ TEST_CASE("file_helper_buffer_resize_events", "[file_helper]") {
     REQUIRE(opens == 2);
     REQUIRE(file_contents(TEST_FILENAME) == "opened\npending\nclosed\nopened\nclosed\n");
 }
+
+TEST_CASE("file_helper_flush_closed", "[file_helper]") {
+    prepare_logdir();
+    spdlog::details::os::create_dir(SPDLOG_FILENAME_T("test_logs"));
+    const char *other_filename = "test_logs/file_helper_other.txt";
+    struct file_closer {
+        void operator()(std::FILE *fp) const {
+            if (fp != nullptr) {
+                std::fclose(fp);
+            }
+        }
+    };
+    char buf[1024];
+    std::unique_ptr<std::FILE, file_closer> other(std::fopen(other_filename, "wb"));
+    REQUIRE(other != nullptr);
+    REQUIRE(std::setvbuf(other.get(), buf, _IOFBF, sizeof(buf)) == 0);
+    REQUIRE(std::fwrite("hello", 1, 5, other.get()) == 5);
+    REQUIRE(get_filesize(other_filename) == 0);
+
+    // Flushing an unopened or closed file_helper must not call std::fflush(nullptr),
+    // which flushes every open output stream in the process.
+    file_helper helper;
+    helper.flush();
+    REQUIRE(get_filesize(other_filename) == 0);
+
+    helper.open(SPDLOG_FILENAME_T(TEST_FILENAME), true);
+    helper.close();
+    helper.flush();
+    REQUIRE(get_filesize(other_filename) == 0);
+
+    other.reset();
+    REQUIRE(get_filesize(other_filename) == 5);
+}
+
+TEST_CASE("file_helper_sync_closed", "[file_helper]") {
+    prepare_logdir();
+    file_helper helper;
+    REQUIRE_NOTHROW(helper.sync());
+
+    helper.open(SPDLOG_FILENAME_T(TEST_FILENAME), true);
+    helper.close();
+    REQUIRE_NOTHROW(helper.sync());
+}
