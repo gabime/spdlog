@@ -30,6 +30,8 @@ public:
     static filename_t calc_filename(const filename_t &filename, std::size_t index);
     filename_t filename();
     void rotate_now();
+    // Remove archives numbered 1 through max_files and truncate the active log.
+    void clear_files();
     void set_max_size(std::size_t max_size);
     std::size_t get_max_size();
     void set_max_files(std::size_t max_files);

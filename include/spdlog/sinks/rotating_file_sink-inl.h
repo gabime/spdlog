@@ -75,6 +75,26 @@ SPDLOG_INLINE void rotating_file_sink<Mutex>::rotate_now() {
     std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);
     rotate_();
 }
+
+template <typename Mutex>
+SPDLOG_INLINE void rotating_file_sink<Mutex>::clear_files() {
+    std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);
+    for (auto i = max_files_; i > 0; --i) {
+        const auto archive = calc_filename(base_filename_, i);
+        if (details::os::remove_if_exists(archive) != 0) {
+            const int err = errno;
+            throw_spdlog_ex(
+                "rotating_file_sink: failed removing " + details::os::filename_to_str(archive),
+                err);
+        }
+    }
+
+    file_helper_.reopen(true);
+    // An after_open handler may have written a new header.
+    file_helper_.flush();
+    current_size_ = file_helper_.size();
+}
+
 template <typename Mutex>
 SPDLOG_INLINE void rotating_file_sink<Mutex>::set_max_size(std::size_t max_size) {
     std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);

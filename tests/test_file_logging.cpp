@@ -198,6 +198,33 @@ TEST_CASE("rotating_file_logger4", "[rotating_logger]") {
     REQUIRE(get_filesize(ROTATING_LOG ".1") > 0);
 }
 
+TEST_CASE("clear rotating files and continue logging", "[rotating_logger]") {
+    prepare_logdir();
+    const spdlog::filename_t basename = SPDLOG_FILENAME_T(ROTATING_LOG);
+    auto sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(basename, 1024, 3);
+    spdlog::logger logger("rotating", sink);
+    logger.set_pattern("%v");
+    logger.info("old");
+    sink->rotate_now();
+    logger.info("pending");
+    REQUIRE(get_filesize(ROTATING_LOG ".1") > 0);
+
+    // Leave a gap at .2 and an unrelated file outside the configured range.
+    std::ofstream(ROTATING_LOG ".3") << "older";
+    std::ofstream(ROTATING_LOG ".4") << "keep";
+    sink->clear_files();
+
+    REQUIRE(file_contents(ROTATING_LOG).empty());
+    REQUIRE(sink->get_current_size() == 0);
+    REQUIRE_FALSE(spdlog::details::os::path_exists(sink->calc_filename(basename, 1)));
+    REQUIRE_FALSE(spdlog::details::os::path_exists(sink->calc_filename(basename, 3)));
+    REQUIRE(file_contents(ROTATING_LOG ".4") == "keep");
+
+    logger.info("fresh");
+    logger.flush();
+    REQUIRE(file_contents(ROTATING_LOG) == std::string("fresh") + spdlog::details::os::default_eol);
+}
+
 // test changing the max size of the rotating file sink
 TEST_CASE("rotating_file_logger5", "[rotating_logger]") {
     prepare_logdir();
