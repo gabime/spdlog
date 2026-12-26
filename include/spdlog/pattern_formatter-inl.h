@@ -664,7 +664,7 @@ public:
         : flag_formatter(padinfo) {}
 
     void format(const details::log_msg &msg, const std::tm &, memory_buf_t &dest) override {
-        if (msg.source.empty()) {
+        if (msg.source.empty() || msg.source.filename == nullptr) {
             ScopedPadder p(0, padinfo_, dest);
             return;
         }
@@ -693,7 +693,7 @@ public:
         : flag_formatter(padinfo) {}
 
     void format(const details::log_msg &msg, const std::tm &, memory_buf_t &dest) override {
-        if (msg.source.empty()) {
+        if (msg.source.empty() || msg.source.filename == nullptr) {
             ScopedPadder p(0, padinfo_, dest);
             return;
         }
@@ -734,7 +734,7 @@ public:
 #endif  // _MSC_VER
 
     void format(const details::log_msg &msg, const std::tm &, memory_buf_t &dest) override {
-        if (msg.source.empty()) {
+        if (msg.source.empty() || msg.source.filename == nullptr) {
             ScopedPadder p(0, padinfo_, dest);
             return;
         }
@@ -771,7 +771,7 @@ public:
         : flag_formatter(padinfo) {}
 
     void format(const details::log_msg &msg, const std::tm &, memory_buf_t &dest) override {
-        if (msg.source.empty()) {
+        if (msg.source.empty() || msg.source.funcname == nullptr) {
             ScopedPadder p(0, padinfo_, dest);
             return;
         }
@@ -916,7 +916,7 @@ public:
         dest.push_back(' ');
 
         // add source location if present
-        if (!msg.source.empty()) {
+        if (!msg.source.empty() && msg.source.filename != nullptr) {
             dest.push_back('[');
             const char *filename =
                 details::short_filename_formatter<details::null_scoped_padder>::basename(

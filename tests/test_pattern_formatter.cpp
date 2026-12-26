@@ -643,6 +643,29 @@ TEST_CASE("full filename formatter", "[pattern_formatter]") {
     REQUIRE(to_string_view(formatted) == test_path);
 }
 
+TEST_CASE("source_loc with null filename or funcname", "[pattern_formatter]") {
+    spdlog::source_loc loc_nulls{nullptr, 42, nullptr};
+    spdlog::details::log_msg msg(loc_nulls, "logger-name", spdlog::level::info, "Hello");
+
+    memory_buf_t formatted;
+    spdlog::pattern_formatter fmt1("[%@] [%s] [%g] [%!] [%#] %v", spdlog::pattern_time_type::local,
+                                   "");
+    fmt1.format(msg, formatted);
+    REQUIRE(to_string_view(formatted) == "[] [] [] [] [42] Hello");
+
+    formatted.clear();
+    spdlog::pattern_formatter fmt2("[%4@] [%4s] [%4g] [%4!] %v", spdlog::pattern_time_type::local,
+                                   "");
+    fmt2.format(msg, formatted);
+    REQUIRE(to_string_view(formatted) == "[    ] [    ] [    ] [    ] Hello");
+
+    formatted.clear();
+    spdlog::pattern_formatter full_fmt("%+", spdlog::pattern_time_type::utc, "");
+    full_fmt.format(msg, formatted);
+    std::string full_str(formatted.data(), formatted.size());
+    REQUIRE(full_str.find("[logger-name] [info] Hello") != std::string::npos);
+}
+
 TEST_CASE("custom flags", "[pattern_formatter]") {
     auto formatter = std::make_shared<spdlog::pattern_formatter>();
     formatter->add_flag<custom_test_flag>('t', "custom1")
