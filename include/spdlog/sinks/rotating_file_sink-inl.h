@@ -43,9 +43,13 @@ SPDLOG_INLINE rotating_file_sink<Mutex>::rotating_file_sink(
     }
     file_helper_.set_buffer_size(buffer_size);
     file_helper_.open(calc_filename(base_filename_, 0));
-    current_size_ = file_helper_.size();  // expensive. called only once
+    current_size_ = file_helper_.size();
     if (rotate_on_open && current_size_ > 0) {
         rotate_();
+    } else if (event_handlers.after_open) {
+        // Count buffered header bytes after deciding whether to rotate on open.
+        file_helper_.flush();
+        current_size_ = file_helper_.size();
     }
 }
 
@@ -141,7 +145,7 @@ SPDLOG_INLINE void rotating_file_sink<Mutex>::sink_it_(const details::log_msg &m
         file_helper_.flush();
         if (file_helper_.size() > 0) {
             rotate_();
-            new_size = formatted.size();
+            new_size = current_size_ + formatted.size();
         }
     }
     file_helper_.write(formatted);
@@ -163,6 +167,15 @@ SPDLOG_INLINE void rotating_file_sink<Mutex>::rotate_() {
     using details::os::filename_to_str;
     using details::os::path_exists;
 
+    auto reopen = [this]() {
+        file_helper_.reopen(true);
+        current_size_ = 0;
+        if (file_helper_.has_after_open()) {
+            file_helper_.flush();
+            current_size_ = file_helper_.size();
+        }
+    };
+
     file_helper_.close();
     for (auto i = max_files_; i > 0; --i) {
         filename_t src = calc_filename(base_filename_, i - 1);
@@ -177,17 +190,14 @@ SPDLOG_INLINE void rotating_file_sink<Mutex>::rotate_() {
             // rates can cause the rename to fail with permission denied (because of antivirus?).
             details::os::sleep_for_millis(100);
             if (!rename_file_(src, target)) {
-                file_helper_.reopen(
-                    true);  // truncate the log file anyway to prevent it to grow beyond its limit!
-                current_size_ = 0;
+                reopen();  // truncate the log file even if the rename failed
                 throw_spdlog_ex("rotating_file_sink: failed renaming " + filename_to_str(src) +
                                     " to " + filename_to_str(target),
                                 errno);
             }
         }
     }
-    file_helper_.reopen(true);
-    current_size_ = 0;
+    reopen();
 }
 
 // delete the target if exists, and rename the src file  to target
