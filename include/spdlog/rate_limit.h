@@ -77,30 +77,32 @@ SPDLOG_NAMESPACE_END
 
 // Generic forms taking the level as a parameter. The per-level macros below forward to these.
 
-#define SPDLOG_LOGGER_EVERY_N(logger, level, n, ...)                                   \
-    do {                                                                               \
-        if (SPDLOG_ACTIVE_LEVEL <= (level)) {                                          \
-            auto&& spdlog_rate_limit_logger_ = (logger);                               \
-            if (spdlog_rate_limit_logger_->should_log(level)) {                        \
-                static SPDLOG_NAMESPACE::details::every_n_state spdlog_every_n_;       \
-                if (spdlog_every_n_.should_log(static_cast<long long>(n))) {           \
-                    SPDLOG_LOGGER_CALL(spdlog_rate_limit_logger_, level, __VA_ARGS__); \
-                }                                                                      \
-            }                                                                          \
-        }                                                                              \
+#define SPDLOG_LOGGER_EVERY_N(logger, lvl, n, ...)                                             \
+    do {                                                                                       \
+        const SPDLOG_NAMESPACE::level::level_enum spdlog_level_ = (lvl);                       \
+        if (SPDLOG_ACTIVE_LEVEL <= spdlog_level_) {                                            \
+            auto&& spdlog_rate_limit_logger_ = (logger);                                       \
+            if (spdlog_rate_limit_logger_->should_log(spdlog_level_)) {                        \
+                static SPDLOG_NAMESPACE::details::every_n_state spdlog_every_n_;               \
+                if (spdlog_every_n_.should_log(static_cast<long long>(n))) {                   \
+                    SPDLOG_LOGGER_CALL(spdlog_rate_limit_logger_, spdlog_level_, __VA_ARGS__); \
+                }                                                                              \
+            }                                                                                  \
+        }                                                                                      \
     } while (0)
 
-#define SPDLOG_LOGGER_THROTTLE(logger, level, interval, ...)                           \
-    do {                                                                               \
-        if (SPDLOG_ACTIVE_LEVEL <= (level)) {                                          \
-            auto&& spdlog_rate_limit_logger_ = (logger);                               \
-            if (spdlog_rate_limit_logger_->should_log(level)) {                        \
-                static SPDLOG_NAMESPACE::details::throttle_state spdlog_throttle_;     \
-                if (spdlog_throttle_.should_log(interval)) {                           \
-                    SPDLOG_LOGGER_CALL(spdlog_rate_limit_logger_, level, __VA_ARGS__); \
-                }                                                                      \
-            }                                                                          \
-        }                                                                              \
+#define SPDLOG_LOGGER_THROTTLE(logger, lvl, interval, ...)                                     \
+    do {                                                                                       \
+        const SPDLOG_NAMESPACE::level::level_enum spdlog_level_ = (lvl);                       \
+        if (SPDLOG_ACTIVE_LEVEL <= spdlog_level_) {                                            \
+            auto&& spdlog_rate_limit_logger_ = (logger);                                       \
+            if (spdlog_rate_limit_logger_->should_log(spdlog_level_)) {                        \
+                static SPDLOG_NAMESPACE::details::throttle_state spdlog_throttle_;             \
+                if (spdlog_throttle_.should_log(interval)) {                                   \
+                    SPDLOG_LOGGER_CALL(spdlog_rate_limit_logger_, spdlog_level_, __VA_ARGS__); \
+                }                                                                              \
+            }                                                                                  \
+        }                                                                                      \
     } while (0)
 
 //
