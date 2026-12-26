@@ -484,6 +484,27 @@ TEST_CASE("padding_funcname", "[pattern_formatter]") {
     REQUIRE(test_sink.lines()[1] == "message [func567890123]");
 }
 
+TEST_CASE("trailing_padding_funcname", "[pattern_formatter]") {
+    spdlog::details::log_msg msg1{spdlog::source_loc{"ignored", 1, "func"}, "test_logger",
+                                  spdlog::level::info, "message"};
+    spdlog::details::log_msg msg2{spdlog::source_loc{"ignored", 1, "func567890123"}, "test_logger",
+                                  spdlog::level::info, "message"};
+
+    auto format_msg = [](const spdlog::details::log_msg &msg, const char *pattern) {
+        spdlog::sinks::test_sink_st test_sink;
+        test_sink.set_formatter(
+            std::unique_ptr<spdlog::formatter>(new spdlog::pattern_formatter(pattern)));
+        test_sink.log(msg);
+        return test_sink.lines()[0];
+    };
+
+    REQUIRE(format_msg(msg1, "%v %10!") == "message       func");
+    REQUIRE(format_msg(msg1, "%v %-10!") == "message func      ");
+    REQUIRE(format_msg(msg1, "%v %=10!") == "message    func   ");
+    REQUIRE(format_msg(msg1, "%v %0!") == "message func");
+    REQUIRE(format_msg(msg2, "%v %10!") == "message func567890123");
+}
+
 TEST_CASE("clone-default-formatter", "[pattern_formatter]") {
     auto formatter_1 = std::make_shared<spdlog::pattern_formatter>();
     auto formatter_2 = formatter_1->clone();

@@ -1418,6 +1418,22 @@ SPDLOG_INLINE void pattern_formatter::compile_pattern_(const std::string &patter
                     kinds.push_back(kind);
                 }
             } else {
+                if (padding.truncate_) {
+                    // Trailing '!' with no following flag is the funcname flag (issue #1617).
+                    padding.truncate_ = false;
+                    if (padding.enabled()) {
+                        formatters_.push_back(
+                            details::make_unique<
+                                details::source_funcname_formatter<details::scoped_padder>>(
+                                padding));
+                    } else {
+                        formatters_.push_back(
+                            details::make_unique<
+                                details::source_funcname_formatter<details::null_scoped_padder>>(
+                                padding));
+                    }
+                    kinds.push_back(formatter_kind::dynamic);
+                }
                 break;
             }
         } else  // chars not following the % sign should be displayed as is
