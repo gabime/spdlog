@@ -189,6 +189,25 @@ TEST_CASE("rate limit macros evaluate the logger once", "[rate_limit]") {
     }
 }
 
+TEST_CASE("rate limit macros evaluate the log level once", "[rate_limit]") {
+    auto sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(1);
+    spdlog::logger logger("once", sink);
+    int evaluations = 0;
+    auto get_level = [&]() {
+        return evaluations++ == 0 ? spdlog::level::warn : spdlog::level::info;
+    };
+
+    SECTION("every_n") { SPDLOG_LOGGER_EVERY_N(&logger, get_level(), 1, "event"); }
+    SECTION("throttle") {
+        SPDLOG_LOGGER_THROTTLE(&logger, get_level(), std::chrono::seconds(0), "event");
+    }
+
+    CHECK(evaluations == 1);
+    const auto messages = sink->last_raw();
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.front().level == spdlog::level::warn);
+}
+
 TEST_CASE("rate limit macros keep the checked logger as the destination", "[rate_limit]") {
     auto first_sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
     auto second_sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(10);
