@@ -128,6 +128,35 @@ TEST_CASE("rotating_file_logger_get_current_size", "[rotating_logger]") {
     REQUIRE(sink->get_current_size() == 0);
 }
 
+TEST_CASE("rotating_file_logger_counts_open_headers", "[rotating_logger]") {
+    prepare_logdir();
+    spdlog::file_event_handlers handlers;
+    handlers.after_open = [](spdlog::filename_t, std::FILE *stream) {
+        std::fputs("header\n", stream);
+    };
+    const std::string header = "header\n";
+    const std::string eol = spdlog::details::os::default_eol;
+    const size_t max_size = header.size() + 3 + eol.size();
+    auto sink = std::make_shared<spdlog::sinks::rotating_file_sink_st>(
+        SPDLOG_FILENAME_T(ROTATING_LOG), max_size, 2, false, handlers, 64 * 1024);
+    spdlog::logger logger("rotating_sink_logger", sink);
+    logger.set_pattern("%v");
+
+    CHECK(sink->get_current_size() == header.size());
+    sink->rotate_now();
+    CHECK(sink->get_current_size() == header.size());
+
+    // Each file has room for the header and exactly one message.
+    logger.info("one");
+    logger.info("two");
+    logger.info("end");
+    logger.flush();
+    CHECK(sink->get_current_size() == max_size);
+    CHECK(file_contents(ROTATING_LOG) == header + "end" + eol);
+    CHECK(file_contents(ROTATING_LOG ".1") == header + "two" + eol);
+    CHECK(file_contents(ROTATING_LOG ".2") == header + "one" + eol);
+}
+
 // test that a manual rotate_now() does not cause later writes to rotate the file
 // prematurely, well before max_size is actually reached.
 TEST_CASE("rotating_file_logger_no_premature_rotation_after_manual_rotate",

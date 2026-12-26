@@ -30,6 +30,7 @@ public:
     void close();
     void write(const memory_buf_t &buf);
     size_t size() const;
+    bool has_after_open() const { return static_cast<bool>(event_handlers_.after_open); }
     const filename_t &filename() const;
 
     void set_buffer_size(size_t buffer_size);
