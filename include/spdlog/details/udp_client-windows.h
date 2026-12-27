@@ -60,8 +60,9 @@ public:
         addr_.sin_family = PF_INET;
         addr_.sin_port = htons(port);
         addr_.sin_addr.s_addr = INADDR_ANY;
-        if (InetPtonA(PF_INET, host.c_str(), &addr_.sin_addr.s_addr) != 1) {
-            int last_error = ::WSAGetLastError();
+        const int rv = InetPtonA(PF_INET, host.c_str(), &addr_.sin_addr.s_addr);
+        if (rv != 1) {
+            int last_error = (rv == 0) ? WSAEINVAL : ::WSAGetLastError();
             ::WSACleanup();
             throw_winsock_error_("error: Invalid address!", last_error);
         }
