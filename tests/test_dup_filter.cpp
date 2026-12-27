@@ -129,3 +129,22 @@ TEST_CASE("dup_filter_summary_uses_event_time", "[dup_filter_sink]") {
                                          "1970-01-01 00:00:02.000 next"});
     }
 }
+
+TEST_CASE("dup_filter_does_not_skip_first_empty_message", "[dup_filter_sink]") {
+    using spdlog::sinks::dup_filter_sink_st;
+    using spdlog::sinks::test_sink_mt;
+
+    dup_filter_sink_st dup_sink{std::chrono::seconds{5}};
+    auto output = std::make_shared<test_sink_mt>();
+    output->set_pattern("%v");
+    dup_sink.add_sink(output);
+
+    const auto first = spdlog::log_clock::from_time_t(1);
+    dup_sink.log(spdlog::details::log_msg{first, {}, "test", spdlog::level::info, ""});
+    dup_sink.log(spdlog::details::log_msg{first + std::chrono::milliseconds(100), {}, "test",
+                                          spdlog::level::info, ""});
+    dup_sink.log(spdlog::details::log_msg{first + std::chrono::seconds(1), {}, "test",
+                                          spdlog::level::info, "next"});
+
+    REQUIRE(output->lines() == std::vector<std::string>{"", "Skipped 1 duplicate messages..", "next"});
+}
