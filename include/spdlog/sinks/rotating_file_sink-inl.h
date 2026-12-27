@@ -90,9 +90,7 @@ SPDLOG_INLINE void rotating_file_sink<Mutex>::clear_files() {
     }
 
     file_helper_.reopen(true);
-    // An after_open handler may have written a new header.
-    file_helper_.flush();
-    current_size_ = file_helper_.size();
+    current_size_ = 0;
 }
 
 template <typename Mutex>
