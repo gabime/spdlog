@@ -51,7 +51,13 @@ SPDLOG_INLINE void file_helper::open(const filename_t &fname, bool truncate) {
             if (custom_buffer_size_ > 0) {
                 custom_buf_.resize(custom_buffer_size_);
                 if (std::setvbuf(fd_, custom_buf_.data(), _IOFBF, custom_buffer_size_) != 0) {
-                    throw_spdlog_ex("Failed to setvbuf on file " + os::filename_to_str(filename_), errno);
+                    const int err = errno;
+                    std::fclose(fd_);
+                    fd_ = nullptr;
+                    custom_buf_.clear();
+                    custom_buf_.shrink_to_fit();
+                    throw_spdlog_ex("Failed to setvbuf on file " + os::filename_to_str(filename_),
+                                    err);
                 }
             }
             if (event_handlers_.after_open) {
