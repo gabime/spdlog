@@ -55,6 +55,7 @@ protected:
     std::string last_msg_payload_;
     size_t skip_counter_ = 0;
     level::level_enum skipped_msg_log_level_ = level::level_enum::off;
+    bool has_last_msg_ = false;
 
     void sink_it_(const details::log_msg &msg) override {
         bool filtered = filter_(msg);
@@ -79,6 +80,7 @@ protected:
 
         // log current message
         dist_sink<Mutex>::sink_it_(msg);
+        has_last_msg_ = true;
         last_msg_time_ = msg.time;
         skip_counter_ = 0;
         last_msg_payload_.assign(msg.payload.data(), msg.payload.data() + msg.payload.size());
@@ -86,6 +88,9 @@ protected:
 
     // return whether the log msg should be displayed (true) or skipped (false)
     bool filter_(const details::log_msg &msg) const {
+        if (!has_last_msg_) {
+            return true;
+        }
         const auto filter_duration = msg.time - last_msg_time_;
         return (filter_duration > max_skip_duration_) || (msg.payload != last_msg_payload_);
     }
