@@ -208,3 +208,56 @@ TEST_CASE("file_helper_buffer_resize_events", "[file_helper]") {
     REQUIRE(opens == 2);
     REQUIRE(file_contents(TEST_FILENAME) == "opened\npending\nclosed\nopened\nclosed\n");
 }
+
+#if !defined(SPDLOG_NO_EXCEPTIONS) && defined(_MSC_VER)
+#include <cstdlib>
+#ifdef _DEBUG
+#include <crtdbg.h>
+#endif
+
+namespace {
+struct scoped_msvc_invalid_param_handler {
+    _invalid_parameter_handler prev_handler_;
+#ifdef _DEBUG
+    int prev_report_mode_;
+#endif
+    scoped_msvc_invalid_param_handler()
+        : prev_handler_(_set_thread_local_invalid_parameter_handler(
+              [](const wchar_t *, const wchar_t *, const wchar_t *, unsigned int, uintptr_t) {}))
+#ifdef _DEBUG
+          ,
+          prev_report_mode_(_CrtSetReportMode(_CRT_ASSERT, 0))
+#endif
+    {
+    }
+    ~scoped_msvc_invalid_param_handler() {
+#ifdef _DEBUG
+        _CrtSetReportMode(_CRT_ASSERT, prev_report_mode_);
+#endif
+        _set_thread_local_invalid_parameter_handler(prev_handler_);
+    }
+};
+}  // namespace
+
+TEST_CASE("file_helper_setvbuf_failure_closes_file", "[file_helper]") {
+    prepare_logdir();
+    scoped_msvc_invalid_param_handler suppress_assert;
+    int after_open_calls = 0;
+    int before_close_calls = 0;
+    int after_close_calls = 0;
+    spdlog::file_event_handlers handlers;
+    handlers.after_open = [&](spdlog::filename_t, std::FILE *) { ++after_open_calls; };
+    handlers.before_close = [&](spdlog::filename_t, std::FILE *) { ++before_close_calls; };
+    handlers.after_close = [&](spdlog::filename_t) { ++after_close_calls; };
+
+    file_helper helper{handlers};
+    // MSVC's setvbuf rejects buffer sizes smaller than 2 bytes.
+    helper.set_buffer_size(1);
+    REQUIRE_THROWS_AS(helper.open(SPDLOG_FILENAME_T(TEST_FILENAME), true), spdlog::spdlog_ex);
+    REQUIRE(after_open_calls == 0);
+    REQUIRE(before_close_calls == 0);
+    REQUIRE(after_close_calls == 0);
+    // The failed open must not leave fd_ open.
+    REQUIRE_THROWS_AS(helper.size(), spdlog::spdlog_ex);
+}
+#endif  // !defined(SPDLOG_NO_EXCEPTIONS) && defined(_MSC_VER)
