@@ -148,6 +148,11 @@ static const char *ampm(const tm &t) { return t.tm_hour >= 12 ? "PM" : "AM"; }
 
 static int to12h(const tm &t) { return t.tm_hour % 12 == 0 ? 12 : t.tm_hour % 12; }
 
+static int two_digit_year(const tm &t) {
+    const int remainder = t.tm_year % 100;
+    return remainder < 0 ? remainder + 100 : remainder;
+}
+
 // Abbreviated weekday name
 static std::array<const char *, 7> days{{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}};
 
@@ -256,7 +261,7 @@ public:
     void format(const details::log_msg &, const std::tm &tm_time, memory_buf_t &dest) override {
         const size_t field_size = 2;
         ScopedPadder p(field_size, padinfo_, dest);
-        fmt_helper::pad2(tm_time.tm_year % 100, dest);
+        fmt_helper::pad2(two_digit_year(tm_time), dest);
     }
 };
 
@@ -275,7 +280,7 @@ public:
         dest.push_back('/');
         fmt_helper::pad2(tm_time.tm_mday, dest);
         dest.push_back('/');
-        fmt_helper::pad2(tm_time.tm_year % 100, dest);
+        fmt_helper::pad2(two_digit_year(tm_time), dest);
     }
 };
 

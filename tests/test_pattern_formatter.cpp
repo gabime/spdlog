@@ -42,6 +42,22 @@ static std::string log_to_str_with_time(spdlog::log_clock::time_point log_time,
     return oss.str();
 }
 
+TEST_CASE("two-digit year before 1900", "[pattern_formatter]") {
+    std::tm date{};
+    date.tm_year = -1;  // 1899
+    date.tm_mon = 11;
+    date.tm_mday = 31;
+    date.tm_hour = 12;
+    date.tm_isdst = -1;
+    const auto seconds = std::mktime(&date);
+    if (seconds == static_cast<std::time_t>(-1)) {
+        WARN("1899-12-31 is not representable");
+        return;
+    }
+    REQUIRE(log_to_str_with_time(spdlog::log_clock::from_time_t(seconds), "message", "%C %D %x",
+                                 spdlog::pattern_time_type::local, "") == "99 12/31/99 12/31/99");
+}
+
 TEST_CASE("first timestamp at epoch", "[pattern_formatter][epoch]") {
     const auto epoch = spdlog::log_clock::from_time_t(0);
     REQUIRE(log_to_str_with_time(epoch, "message", "%Y-%m-%d %H:%M:%S %v",
