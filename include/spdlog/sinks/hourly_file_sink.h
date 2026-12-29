@@ -49,12 +49,14 @@ public:
     hourly_file_sink(filename_t base_filename,
                      bool truncate = false,
                      uint16_t max_files = 0,
-                     const file_event_handlers &event_handlers = {})
+                     const file_event_handlers &event_handlers = {},
+                     size_t buffer_size = 0)
         : base_filename_(std::move(base_filename)),
           file_helper_{event_handlers},
           truncate_(truncate),
           max_files_(max_files),
           filenames_q_() {
+        file_helper_.set_buffer_size(buffer_size);
         auto now = log_clock::now();
         auto filename = FileNameCalc::calc_filename(base_filename_, now_tm(now));
         file_helper_.open(filename, truncate_);
@@ -69,6 +71,16 @@ public:
     filename_t filename() {
         std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);
         return file_helper_.filename();
+    }
+
+    void set_buffer_size(size_t buffer_size) {
+        std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);
+        file_helper_.set_buffer_size(buffer_size);
+    }
+
+    size_t buffer_size() {
+        std::lock_guard<Mutex> lock(base_sink<Mutex>::mutex_);
+        return file_helper_.buffer_size();
     }
 
 protected:
@@ -175,9 +187,10 @@ inline std::shared_ptr<logger> hourly_logger_mt(const std::string &logger_name,
                                                 const filename_t &filename,
                                                 bool truncate = false,
                                                 uint16_t max_files = 0,
-                                                const file_event_handlers &event_handlers = {}) {
-    return Factory::template create<sinks::hourly_file_sink_mt>(logger_name, filename, truncate,
-                                                                max_files, event_handlers);
+                                                const file_event_handlers &event_handlers = {},
+                                                size_t buffer_size = 0) {
+    return Factory::template create<sinks::hourly_file_sink_mt>(
+        logger_name, filename, truncate, max_files, event_handlers, buffer_size);
 }
 
 template <typename Factory = synchronous_factory>
@@ -185,8 +198,9 @@ inline std::shared_ptr<logger> hourly_logger_st(const std::string &logger_name,
                                                 const filename_t &filename,
                                                 bool truncate = false,
                                                 uint16_t max_files = 0,
-                                                const file_event_handlers &event_handlers = {}) {
-    return Factory::template create<sinks::hourly_file_sink_st>(logger_name, filename, truncate,
-                                                                max_files, event_handlers);
+                                                const file_event_handlers &event_handlers = {},
+                                                size_t buffer_size = 0) {
+    return Factory::template create<sinks::hourly_file_sink_st>(
+        logger_name, filename, truncate, max_files, event_handlers, buffer_size);
 }
 SPDLOG_NAMESPACE_END
