@@ -3,6 +3,7 @@
  * https://raw.githubusercontent.com/gabime/spdlog/master/LICENSE
  */
 #include "includes.h"
+#include "spdlog/sinks/hourly_file_sink.h"
 
 #define SIMPLE_LOG "test_logs/simple_log"
 #define ROTATING_LOG "test_logs/rotating_log"
@@ -305,6 +306,76 @@ TEST_CASE("custom_buffer_size_daily", "[daily_logger]") {
 
     auto actual_filename = spdlog::details::os::filename_to_str(sink->filename());
     REQUIRE(get_filesize(actual_filename) > 0);
+}
+
+TEST_CASE("custom_buffer_size_hourly", "[hourly_file_sink]") {
+    prepare_logdir();
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/hourly_buf_log.txt");
+    size_t custom_buf_size = 16 * 1024;
+
+    auto logger =
+        spdlog::hourly_logger_mt("custom_buf_hourly", basename, false, 0, {}, custom_buf_size);
+    logger->set_pattern("%v");
+
+    auto sink =
+        std::dynamic_pointer_cast<spdlog::sinks::hourly_file_sink_mt>(logger->sinks().front());
+    REQUIRE(sink != nullptr);
+    REQUIRE(sink->buffer_size() == custom_buf_size);
+
+    logger->info("Hourly buffered message");
+    logger->flush();
+
+    auto actual_filename = spdlog::details::os::filename_to_str(sink->filename());
+    REQUIRE(file_contents(actual_filename) ==
+            spdlog::fmt_lib::format("Hourly buffered message{}", spdlog::details::os::default_eol));
+
+    sink->set_buffer_size(128 * 1024);
+    REQUIRE(sink->buffer_size() == 128 * 1024);
+}
+
+TEST_CASE("custom_buffer_size_hourly_st", "[hourly_file_sink]") {
+    prepare_logdir();
+    spdlog::filename_t basename = SPDLOG_FILENAME_T("test_logs/hourly_buf_log_st.txt");
+
+    auto default_logger = spdlog::hourly_logger_st("default_buf_hourly", basename);
+    auto default_sink = std::dynamic_pointer_cast<spdlog::sinks::hourly_file_sink_st>(
+        default_logger->sinks().front());
+    REQUIRE(default_sink != nullptr);
+    REQUIRE(default_sink->buffer_size() == 0);
+
+    auto logger =
+        spdlog::hourly_logger_st("custom_buf_hourly_st", basename, false, 0, {}, 32 * 1024);
+    auto sink =
+        std::dynamic_pointer_cast<spdlog::sinks::hourly_file_sink_st>(logger->sinks().front());
+    REQUIRE(sink != nullptr);
+    REQUIRE(sink->buffer_size() == 32 * 1024);
+    logger->set_pattern("%v");
+    logger->info("Hourly buffered message");
+    logger->flush();
+    require_message_count(spdlog::details::os::filename_to_str(sink->filename()), 1);
+}
+
+static spdlog::details::log_msg create_hourly_buffer_msg(std::chrono::seconds offset) {
+    spdlog::details::log_msg msg{"test", spdlog::level::info, "Hello Message"};
+    msg.time = spdlog::log_clock::now() + offset;
+    return msg;
+}
+
+TEST_CASE("custom buffer size persists across hourly rotation", "[hourly_file_sink]") {
+    prepare_logdir();
+
+    spdlog::sinks::hourly_file_sink_st sink{
+        SPDLOG_FILENAME_T("test_logs/hourly_rotate_buf.txt"), true, 0, {}, 16 * 1024};
+    REQUIRE(sink.buffer_size() == 16 * 1024);
+    sink.log(create_hourly_buffer_msg(std::chrono::seconds(0)));
+    sink.flush();
+
+    const auto initial_filename = sink.filename();
+    sink.log(create_hourly_buffer_msg(std::chrono::hours(48)));
+    sink.flush();
+    REQUIRE(sink.filename() != initial_filename);
+    REQUIRE(sink.buffer_size() == 16 * 1024);
+    require_message_count(spdlog::details::os::filename_to_str(sink.filename()), 1);
 }
 
 TEST_CASE("custom_buffer_size_preserves_pending_output", "[file_helper]") {
