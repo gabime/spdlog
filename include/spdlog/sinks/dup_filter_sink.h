@@ -73,7 +73,7 @@ protected:
             if (msg_size > 0 && static_cast<size_t>(msg_size) < buf.size()) {
                 details::log_msg skipped_msg{msg.time, msg.source, msg.logger_name,
                                              skipped_msg_log_level_,
-                                             string_view_t{buf.data, static_cast<size_t>(msg_size)}};
+                                             string_view_t{buf.data(), static_cast<size_t>(msg_size)}};
                 dist_sink<Mutex>::sink_it_(skipped_msg);
             }
         }
