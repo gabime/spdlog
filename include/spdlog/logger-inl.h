@@ -187,10 +187,10 @@ SPDLOG_INLINE void logger::err_handler_(const std::string &msg) const {
         std::array<char, 64> date_buf{};
         std::strftime(date_buf.data(), date_buf.size(), "%Y-%m-%d %H:%M:%S", &tm_time);
 #if defined(USING_R) && defined(R_R_H)  // if in R environment
-        REprintf("[*** LOG ERROR #%04zu ***] [%s] [%s] %s\n", err_counter, date_buf.data, name().c_str(),
+        REprintf("[*** LOG ERROR #%04zu ***] [%s] [%s] %s\n", err_counter, date_buf.data(), name().c_str(),
                  msg.c_str());
 #else
-        std::fprintf(stderr, "[*** LOG ERROR #%04zu ***] [%s] [%s] %s\n", err_counter, date_buf.data,
+        std::fprintf(stderr, "[*** LOG ERROR #%04zu ***] [%s] [%s] %s\n", err_counter, date_buf.data(),
                      name().c_str(), msg.c_str());
 #endif
     }
