@@ -431,6 +431,8 @@ TEST_CASE("padding_date_time", "[pattern_formatter]") {
     REQUIRE(log_to_str_with_time(tp, "", "[%-25c]", utc, "") == "[Sun Aug 3 15:35:46 2014  ]");
     REQUIRE(log_to_str_with_time(tp, "", "[%23!c]", utc, "") == "[Sun Aug 3 15:35:46 2014]");
     REQUIRE(log_to_str_with_time(tp, "", "[%10!c]", utc, "") == "[Sun Aug 3 ]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%10D]", utc, "") == "[  08/03/14]");
+    REQUIRE(log_to_str_with_time(tp, "", "[%5!x]", utc, "") == "[08/03]");
 
     // Sun Aug 17 15:35:46 2014 UTC (two digit day of month)
     tp = std::chrono::system_clock::from_time_t(1408289746);
