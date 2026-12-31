@@ -13,7 +13,8 @@
 #include <string>
 
 // Duplicate message removal sink.
-// Skip the message if previous one is identical and less than "max_skip_duration" have passed
+// Skip identical messages until more than max_skip_duration has elapsed since
+// the last message was forwarded.
 //
 // Example:
 //
@@ -87,7 +88,7 @@ protected:
     // return whether the log msg should be displayed (true) or skipped (false)
     bool filter_(const details::log_msg &msg) const {
         const auto filter_duration = msg.time - last_msg_time_;
-        return (filter_duration >= max_skip_duration_) || (msg.payload != last_msg_payload_);
+        return (filter_duration > max_skip_duration_) || (msg.payload != last_msg_payload_);
     }
 };
 
