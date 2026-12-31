@@ -1437,18 +1437,20 @@ SPDLOG_INLINE void pattern_formatter::compile_pattern_(const std::string &patter
     // Coalesce contiguous runs of per-second time flags and adjacent literals
     // into a single cached_datetime_formatter so repeated logs within the same
     // second replay the formatted timestamp prefix in one buffer append.
+    std::vector<std::unique_ptr<details::flag_formatter>> raw = std::move(formatters_);
+    formatters_.clear();
     std::vector<std::unique_ptr<details::flag_formatter>> coalesced;
-    coalesced.reserve(formatters_.size());
+    coalesced.reserve(raw.size());
     size_t i = 0;
-    while (i < formatters_.size()) {
+    while (i < raw.size()) {
         if (kinds[i] == formatter_kind::dynamic) {
-            coalesced.push_back(std::move(formatters_[i]));
+            coalesced.push_back(std::move(raw[i]));
             ++i;
             continue;
         }
         size_t j = i;
         bool has_time_flag = false;
-        while (j < formatters_.size() && kinds[j] != formatter_kind::dynamic) {
+        while (j < raw.size() && kinds[j] != formatter_kind::dynamic) {
             if (kinds[j] == formatter_kind::per_second) {
                 has_time_flag = true;
             }
@@ -1458,12 +1460,12 @@ SPDLOG_INLINE void pattern_formatter::compile_pattern_(const std::string &patter
             std::vector<std::unique_ptr<details::flag_formatter>> run;
             run.reserve(j - i);
             for (size_t k = i; k < j; ++k) {
-                run.push_back(std::move(formatters_[k]));
+                run.push_back(std::move(raw[k]));
             }
             coalesced.push_back(details::make_unique<details::cached_datetime_formatter>(std::move(run)));
         } else {
             for (size_t k = i; k < j; ++k) {
-                coalesced.push_back(std::move(formatters_[k]));
+                coalesced.push_back(std::move(raw[k]));
             }
         }
         i = j;
