@@ -40,9 +40,9 @@ TEST_CASE("dup_filter_test2", "[dup_filter_sink]") {
     auto test_sink = std::make_shared<test_sink_mt>();
     dup_sink.add_sink(test_sink);
 
+    const spdlog::details::log_msg msg{"test", spdlog::level::info, "message1"};
     for (int i = 0; i < 10; i++) {
-        dup_sink.log(spdlog::details::log_msg{"test", spdlog::level::info, "message1"});
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        dup_sink.log(msg);
     }
 
     REQUIRE(test_sink->msg_counter() == 10);
@@ -72,10 +72,22 @@ TEST_CASE("dup_filter_test4", "[dup_filter_sink]") {
     auto test_sink = std::make_shared<test_sink_mt>();
     dup_sink.add_sink(test_sink);
 
-    dup_sink.log(spdlog::details::log_msg{"test", spdlog::level::info, "message"});
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    dup_sink.log(spdlog::details::log_msg{"test", spdlog::level::info, "message"});
-    REQUIRE(test_sink->msg_counter() == 2);
+    test_sink->set_pattern("%v");
+    const auto start = spdlog::log_clock::from_time_t(1);
+    spdlog::details::log_msg msg{start, {}, "test", spdlog::level::info, "message"};
+    dup_sink.log(msg);
+    msg.time = start + std::chrono::milliseconds(9);
+    dup_sink.log(msg);
+    REQUIRE(test_sink->msg_counter() == 1);
+
+    msg.time = start + std::chrono::milliseconds(10);
+    dup_sink.log(msg);
+    REQUIRE(test_sink->lines() ==
+            std::vector<std::string>{"message", "Skipped 1 duplicate messages..", "message"});
+
+    msg.time = start + std::chrono::milliseconds(21);
+    dup_sink.log(msg);
+    REQUIRE(test_sink->msg_counter() == 4);
 }
 
 TEST_CASE("dup_filter_test5", "[dup_filter_sink]") {
