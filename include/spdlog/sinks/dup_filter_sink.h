@@ -13,7 +13,8 @@
 #include <string>
 
 // Duplicate message removal sink.
-// Skip the message if previous one is identical and less than "max_skip_duration" have passed
+// Skip identical messages until more than max_skip_duration has elapsed since
+// the last message was forwarded.
 //
 // Example:
 //
