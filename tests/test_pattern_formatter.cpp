@@ -954,3 +954,65 @@ TEST_CASE("mdc context is created lazily", "[pattern_formatter]") {
     }
 }
 #endif
+
+// Skip under MSVC iterator debugging because vector() is noexcept yet allocates _Container_proxy.
+#if !defined(SPDLOG_NO_EXCEPTIONS) && !(defined(_WIN32) && defined(SPDLOG_SHARED_LIB)) && \
+    !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
+#include <cstdlib>
+#include <new>
+namespace {
+int g_alloc_fail_countdown = -1;
+
+struct alloc_fail_guard {
+    explicit alloc_fail_guard(int n) { g_alloc_fail_countdown = n; }
+    ~alloc_fail_guard() { g_alloc_fail_countdown = -1; }
+};
+}  // namespace
+
+void* operator new(std::size_t size) {
+    if (g_alloc_fail_countdown == 0) {
+        g_alloc_fail_countdown = -1;
+        throw std::bad_alloc();
+    }
+    if (g_alloc_fail_countdown > 0) {
+        --g_alloc_fail_countdown;
+    }
+    if (void* ptr = std::malloc(size ? size : 1)) {
+        return ptr;
+    }
+    throw std::bad_alloc();
+}
+
+void operator delete(void* ptr) noexcept { std::free(ptr); }
+#if defined(__cpp_sized_deallocation)
+void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
+#endif
+
+TEST_CASE("set_pattern stays usable after bad_alloc during coalescing", "[pattern_formatter]") {
+    spdlog::details::log_msg msg(spdlog::source_loc{}, "logger-name", spdlog::level::info,
+                                 "message");
+    bool saw_bad_alloc = false;
+    bool completed = false;
+    for (int n = 0; n < 200; ++n) {
+        spdlog::pattern_formatter formatter;
+        bool caught = false;
+        {
+            alloc_fail_guard guard(n);
+            try {
+                formatter.set_pattern("%Y-%m-%d %H:%M:%S %v");
+            } catch (const std::bad_alloc&) {
+                caught = true;
+            }
+        }
+        if (!caught) {
+            completed = true;
+            break;
+        }
+        saw_bad_alloc = true;
+        memory_buf_t formatted;
+        formatter.format(msg, formatted);
+    }
+    REQUIRE(saw_bad_alloc);
+    REQUIRE(completed);
+}
+#endif
