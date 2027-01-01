@@ -32,13 +32,18 @@ class tcp_client {
         }
     }
 
+protected:
     static void throw_winsock_error_(const std::string &msg, int last_error) {
         char buf[512];
-        ::FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL,
-                         last_error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), buf,
-                         (sizeof(buf) / sizeof(char)), NULL);
+        auto len = ::FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL,
+                                    static_cast<DWORD>(last_error),
+                                    MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), buf,
+                                    static_cast<DWORD>(sizeof(buf) / sizeof(char)), NULL);
+        if (len == 0) {
+            throw_spdlog_ex(fmt_lib::format("tcp_sink - {}: error {}", msg, last_error));
+        }
 
-        throw_spdlog_ex(fmt_lib::format("tcp_sink - {}: {}", msg, buf));
+        throw_spdlog_ex(fmt_lib::format("tcp_sink - {}: {}", msg, string_view_t(buf, len)));
     }
 
 public:
