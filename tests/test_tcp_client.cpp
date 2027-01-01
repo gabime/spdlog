@@ -116,4 +116,30 @@ TEST_CASE("tcp_client timeout connects to Windows listeners", "[tcp_sink]") {
     REQUIRE(client.connect_socket_with_timeout(outbound.fd, reinterpret_cast<sockaddr *>(&addr),
                                                addr_len, timeout) == 0);
 }
+
+#ifndef SPDLOG_NO_EXCEPTIONS
+TEST_CASE("tcp_client falls back to numeric code when FormatMessageA fails", "[tcp_sink]") {
+    struct testable_tcp_client : spdlog::details::tcp_client {
+        using spdlog::details::tcp_client::throw_winsock_error_;
+    };
+
+    constexpr int unknown_error = 0x20000000;  // customer-defined bit; absent from system table
+    try {
+        testable_tcp_client::throw_winsock_error_("connect failed", unknown_error);
+        FAIL("expected spdlog_ex");
+    } catch (const spdlog::spdlog_ex &ex) {
+        REQUIRE(std::string(ex.what()) == "tcp_sink - connect failed: error 536870912");
+    }
+
+    try {
+        testable_tcp_client::throw_winsock_error_("connect failed", WSAECONNREFUSED);
+        FAIL("expected spdlog_ex");
+    } catch (const spdlog::spdlog_ex &ex) {
+        const std::string what = ex.what();
+        REQUIRE(what.find("tcp_sink - connect failed: ") == 0);
+        REQUIRE(what.size() > std::string("tcp_sink - connect failed: ").size());
+        REQUIRE(what.find("error " + std::to_string(WSAECONNREFUSED)) == std::string::npos);
+    }
+}
+#endif
 #endif
