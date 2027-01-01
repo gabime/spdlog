@@ -54,13 +54,13 @@ protected:
     log_clock::time_point last_msg_time_;
     std::string last_msg_payload_;
     size_t skip_counter_ = 0;
+    // The last forwarded message and its skipped duplicates share the same level.
     level::level_enum skipped_msg_log_level_ = level::level_enum::off;
 
     void sink_it_(const details::log_msg &msg) override {
         bool filtered = filter_(msg);
         if (!filtered) {
             skip_counter_ += 1;
-            skipped_msg_log_level_ = msg.level;
             return;
         }
 
@@ -80,6 +80,7 @@ protected:
         // log current message
         dist_sink<Mutex>::sink_it_(msg);
         last_msg_time_ = msg.time;
+        skipped_msg_log_level_ = msg.level;
         skip_counter_ = 0;
         last_msg_payload_.assign(msg.payload.data(), msg.payload.data() + msg.payload.size());
     }
@@ -87,7 +88,8 @@ protected:
     // return whether the log msg should be displayed (true) or skipped (false)
     bool filter_(const details::log_msg &msg) const {
         const auto filter_duration = msg.time - last_msg_time_;
-        return (filter_duration > max_skip_duration_) || (msg.payload != last_msg_payload_);
+        return (filter_duration > max_skip_duration_) || (msg.level != skipped_msg_log_level_) ||
+               (msg.payload != last_msg_payload_);
     }
 };
 
