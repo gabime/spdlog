@@ -97,6 +97,24 @@ TEST_CASE("dup_filter_test5", "[dup_filter_sink]") {
     REQUIRE(test_sink->lines()[1] == "Skipped 2 duplicate messages..");
 }
 
+TEST_CASE("dup_filter_preserves_level_changes", "[dup_filter_sink]") {
+    auto errors = std::make_shared<spdlog::sinks::test_sink_st>();
+    errors->set_level(spdlog::level::err);
+    errors->set_pattern("%l %v");
+    auto dup_sink = std::make_shared<spdlog::sinks::dup_filter_sink_st>(std::chrono::seconds(5));
+    dup_sink->add_sink(errors);
+    spdlog::logger logger("test", dup_sink);
+
+    const auto time = spdlog::log_clock::from_time_t(100);
+    logger.log(time, {}, spdlog::level::info, "connection lost");
+    logger.log(time, {}, spdlog::level::err, "connection lost");
+    logger.log(time, {}, spdlog::level::err, "connection lost");
+    logger.log(time, {}, spdlog::level::info, "connection lost");
+
+    REQUIRE(errors->lines() == std::vector<std::string>{"error connection lost",
+                                                        "error Skipped 1 duplicate messages.."});
+}
+
 TEST_CASE("dup_filter_summary_uses_event_time", "[dup_filter_sink]") {
     for (const auto asynchronous : {false, true}) {
         INFO("asynchronous: " << asynchronous);
